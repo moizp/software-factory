@@ -118,6 +118,8 @@ The architect lists `visual_checks` (screens and widths) in the plan you approve
 
 ## 7. GitHub lanes (optional)
 
+Provider limits and prices change, so review the cloud options for your project at setup and every three months, and record them in `docs/cloud-options.md` (template: `templates/project/docs/cloud-options.md`; steps: [CLOUD-RUNNERS.md](CLOUD-RUNNERS.md), section 8).
+
 For agents that pick up issues labelled `agent:ready` in GitHub Actions (design: [CLOUD-RUNNERS.md](CLOUD-RUNNERS.md)):
 
 ```bash
