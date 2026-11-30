@@ -215,3 +215,21 @@ An idle sandbox is destroyed; a running `exec` (also a detached one) defers that
 - Whether the CLI or SDK runs cleanly from an Actions job with a project token.
 
 **Decision rule.** Cost is not the barrier; the order is. Do not build this until T1's first version exists on a local worktree. Then run one real R1 slice in a sandbox, record the cost and each item above, and adopt it only if it beats the Oracle worktree on cost, isolation or speed.
+
+## 8. Review the options for each project
+
+Every number in this document is a snapshot: free tiers were cut (Oracle, June 2026), plans change names and limits, and a new option (section 7) can appear. The factory does not carry one set of choices for all projects. Each project that uses it reviews the options for its own needs and records the result in its own repository.
+
+**When.** At setup, then every three months, and at once when a lane fails with a quota, capacity or billing message, when a provider announces a change, when the project's jobs get longer or more frequent, or before a new lane or backend is switched on.
+
+**What to review, for each option in use or under consideration** (Actions, Oracle, Buddy, Railway sandboxes, any other):
+1. Read the provider's current pricing and limits pages. Write down the page, the date read, and each number you rely on: free allowance, concurrent jobs, memory and CPU, longest run, idle rules, what happens at the limit (stop, bill or queue).
+2. Compare with the project's real use: `npm run report:usage` (tokens), the sweep's usage report in the job summary (hosted minutes, Buddy GB-minutes, Oracle hours), and the number and length of runs since the last review.
+3. Check each credential the lane holds: still the narrowest that works (lane-scoped GitHub token, writer's Claude token, a Railway project token limited to one environment), and rotated if the provider or a person with access changed.
+4. Check what the lane can reach: network egress rules, private networks (keep sandboxes `ISOLATED`), and that no lane runs pull-request code with secrets.
+5. Look for options that were not on the list, and for unknowns in section 6 or section 7 that a real run can now answer.
+6. Decide for each option: keep, change a limit in the router's budget (`DEFAULT_BUDGET`), switch off, or try. A change that moves work between lanes or adds a backend goes through a pull request, and a person approves it.
+
+**Record.** Copy `templates/project/docs/cloud-options.md` to `docs/cloud-options.md` in the project and fill it: one row per option with source link, date read, numbers, the decision and who made it. Set `cloud_options_reviewed` in `project.config.json` to the date (`YYYY-MM-DD`). Treat anything in this document, and anything an agent says about a provider, as a starting point: read the provider's page before relying on a number, and write down what you could not read.
+
+**Who.** A person owns it. An agent may prepare the review (read the pages, fill the table, list what changed since the last row), but it does not switch a lane on or off, raise a budget, or take a new credential, because those are hard to undo and cost money.

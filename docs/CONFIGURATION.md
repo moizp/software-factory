@@ -216,6 +216,10 @@ Hand-written CSS is capped so it cannot grow forever (`npm run css:check`, `.cla
 
 Never raise a number to pass the check; restructure, or ask a person.
 
+### Cloud options review
+
+`cloud_options_reviewed` (`"YYYY-MM-DD"`) records when the project last reviewed its options for running agents in the cloud against the providers' current pages. Review every three months and when a lane hits a limit; see `docs/CLOUD-RUNNERS.md`, section 8, and `templates/project/docs/cloud-options.md`.
+
 ### Browser targets, identity and the layout guard
 
 Set by the owner; nothing is assumed. `npm run compat:check` fails without `browser_targets`, and the identity gate checks nothing without `git_identity` (or `FACTORY_GIT_IDENTITY="Name <email>"`).

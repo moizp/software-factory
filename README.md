@@ -306,7 +306,7 @@ TODO.md              what is left, with decisions recorded
 | [docs/POLICY.md](docs/POLICY.md) | Merge policy |
 | [docs/PROJECT-BOARD.md](docs/PROJECT-BOARD.md) | Kanban template and WIP limits |
 | [docs/HYBRID-PIPELINE.md](docs/HYBRID-PIPELINE.md) | Writer and verifier plan, risk tiers, cost, rollout |
-| [docs/CLOUD-RUNNERS.md](docs/CLOUD-RUNNERS.md) | Cloud lanes: routing, Oracle runner, Buddy, sweep, free-tier facts and unknowns |
+| [docs/CLOUD-RUNNERS.md](docs/CLOUD-RUNNERS.md) | Cloud lanes: routing, Oracle runner, Buddy, sweep, Railway sandbox option, free-tier facts and unknowns, and how each project reviews its options |
 | [docs/MONOREPO.md](docs/MONOREPO.md) | Monorepo layout and splitting into repos |
 | [docs/ADOPTING.md](docs/ADOPTING.md) | Bring the practices into an existing project |
 | [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md), [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) | Pipeline internals and debugging |
