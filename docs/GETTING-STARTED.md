@@ -61,6 +61,7 @@ Each step is an interview in Claude Code, a checker you can run, and a row in th
 | Look and feel (skip without a UI) | `/lookfeel` | `npm run lookfeel:check` | `project.lookfeel` |
 | Wiki | copy `templates/project/docs/wiki` to `docs/wiki`, then `/wiki` | `npm run wiki:check` | `project.wiki` |
 | Language | `/language` | `npm run language:check` | `project.language` |
+| Domain model (ontology) | `/ontology` | `npm run model:check` | `project.model` |
 | `CLAUDE.md` | `/claude-md` | `npm run claudemd:check` | `project.claudemd` |
 
 **Stack and structure.** With no `frontend` in `project.config.json` the agents build a web front-end with SvelteKit, TypeScript and Tailwind (your design tokens in `@theme`) and Svelte's own state, with no other UI libraries. Declare another stack there and the agents are told it (`project.stack` shows what they will see). Shared code goes in `src/lib/core` as plain TypeScript that imports no framework and nothing from outside the project; components, routes and stores are adapters that import it. `npm run boundaries:check` (`project.boundaries`) fails when the core breaks that, and `boundaries.core` and `boundaries.allow` in `project.config.json` change where the core is and which packages it may import. Plans list `new_dependencies` with the in-house alternative, and you approve each one.

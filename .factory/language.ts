@@ -31,7 +31,7 @@ const strip = (md: string): string => md.replace(/<!--[\s\S]*?-->/g, '').replace
 const cells = (line: string): string[] => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim());
 const key = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** "invoices" and "invoice" are the same term. */
-const stem = (s: string): string => key(s).replace(/ies$/, 'y').replace(/(ss|x|ch|sh)es$/, '$1').replace(/([^s])s$/, '$1');
+export const stem = (s: string): string => key(s).replace(/ies$/, 'y').replace(/(ss|x|ch|sh)es$/, '$1').replace(/([^s])s$/, '$1');
 
 /** The table rows under "## Terms" (or the first table with Term and Means columns). */
 function termRows(md: string): { header: string[]; rows: string[][] } | null {
