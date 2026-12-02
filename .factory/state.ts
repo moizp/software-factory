@@ -10,6 +10,7 @@ import type { Term } from './language';
 import type { Mission } from './mission';
 import type { Stack } from './stack';
 import type { UiRules } from './uirules';
+import type { Model } from './model';
 
 export type Phase = AgentName | 'completed' | 'failed';
 
@@ -69,6 +70,8 @@ export interface WorkflowState {
   stack?: Stack;
   /** The standing rules for web interfaces (UI-RULES.md, or the factory's default) when the workflow started. */
   uiRules?: UiRules;
+  /** The project's domain model when the workflow started and it was current and usable. */
+  model?: Model;
 }
 
 

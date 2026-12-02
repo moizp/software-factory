@@ -293,6 +293,6 @@ describe('the orchestrator with a required model (O2)', () => {
     const { state, seen } = await run();
     expect(state.status).not.toBe('failed');
     expect(seen.length).toBeGreaterThan(0);
-    expect(state.notes.join('\n')).toContain('Domain model checked: 4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event');
+    expect(state.notes.join('\n')).toContain('Domain model loaded: 4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event');
   });
 });

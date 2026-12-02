@@ -58,9 +58,18 @@ export function conformingInvoker(scenario: Scenario = {}) {
       payload.features = { must_have: [{ name: 'Core flow', serves: ids }], nice_to_have: [] };
       payload.mission_alignment = { behaviour_changes_covered: ids, behaviour_changes_not_covered: [], out_of_mission: [] };
     }
+    // With a domain model, a plan names the entities and invariants it touches, and the tester names a test for each invariant
+    const model = state.model;
+    const touched = model ? { entities: model.entities.slice(0, 1).map(e => e.name), invariants: model.invariants.slice(0, 1).map(i => i.id) } : null;
     if (agent === 'software-architect') {
       const plan = stubPlan();
-      payload.implementation_plan = ids.length ? { ...plan, phases: plan.phases.map(p => ({ ...p, serves: ids })) } : plan;
+      payload.implementation_plan = {
+        ...plan,
+        phases: plan.phases.map(p => ({ ...p, ...(ids.length ? { serves: ids } : {}), ...(touched ?? {}) }))
+      };
+    }
+    if (agent === 'automation-tester' && touched) {
+      payload.invariant_tests = touched.invariants.map(invariant => ({ invariant, test_file: 'src/lib/core/model.test.ts' }));
     }
     if (agent === 'frontend-engineer') {
       if (state.lookfeel) {

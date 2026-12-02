@@ -13,7 +13,7 @@ import { Logger } from './logger';
 import { STAGES, Stage, AgentName, AGENT_NAMES, agentFilePath } from './pipeline';
 import { validateContract, normalizeResponse, stubPayload, ContractContext } from './contracts';
 import { compactArtifacts, describePack, packContext } from './context';
-import { loadModel, modelFile, modelRequirement, renderModelLine } from './model';
+import { loadModel, modelCheck, modelFile, modelForAgents, modelRequirement, renderModelLine, touchedByPlan } from './model';
 import { languageFile, languageForAgents, languageHits, loadLanguage, renderLanguageLine, requireLanguage } from './language';
 import { characterFile, characterForAgents, loadCharacter, renderCharacterLine, requireCharacter } from './character';
 import { loadLookFeel, lookFeelFile, lookFeelForAgents, renderLookFeelLine, requireLookFeel } from './lookfeel';
@@ -182,7 +182,8 @@ export class FactoryOrchestrator {
           ...(state.mission ? { mission: state.mission, declared: parseDeclaration(state.issueBrief) } : {}),
           ...(state.lookfeel ? { lookfeel: state.lookfeel } : {}),
           ...(state.character ? { character: state.character } : {}),
-          ...(state.uiRules ? { uiRules: true } : {})
+          ...(state.uiRules ? { uiRules: true } : {}),
+          ...(state.model ? { model: state.model, touchedInvariants: this.touchedInvariants(state) } : {})
         });
       } catch (error) {
         validationError = error instanceof Error ? error.message : String(error);
@@ -278,7 +279,7 @@ export class FactoryOrchestrator {
    */
   /**
    * Checks the domain model before work starts. A project with a user-facing feature must have a current, usable one
-   * (see modelRequirement); an unusable model always stops the run. The model is not yet handed to the agents (O3).
+   * (see modelRequirement); an unusable model always stops the run. A usable one goes on the state and is handed to the agents that design, build, test and judge the domain.
    */
   private checkModel(state: WorkflowState): WorkflowState {
     const need = modelRequirement(process.cwd(), process.env, !!state.lookfeel || fs.existsSync(lookFeelFile()));
@@ -300,7 +301,7 @@ export class FactoryOrchestrator {
       this.logger.error(`Domain model is not usable: ${load.result.errors.join('; ')}`);
       return { ...addNote(state, `The domain model in ${load.file} is not usable: ${load.result.errors.join('; ')}`), status: 'failed' };
     }
-    let next = addNote(state, `Domain model checked: ${renderModelLine(load.result.model)}`);
+    let next: WorkflowState = addNote({ ...state, model: load.result.model }, `Domain model loaded: ${renderModelLine(load.result.model)}`);
     for (const w of load.result.warnings) next = addNote(next, `Domain model advice: ${w}`);
     return next;
   }
@@ -396,7 +397,7 @@ export class FactoryOrchestrator {
    * else is taken as changes to make and the architect runs again with it. Rounds are limited like any other question.
    */
   private askForPlanApproval(state: WorkflowState): WorkflowState {
-    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, state.mission ? { mission: state.mission } : {});
+    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
     if (!plan.ok) {
       const failed = addNote(state, `Plan approval impossible: ${plan.error}`);
       return { ...failed, status: 'failed' };
@@ -424,8 +425,26 @@ export class FactoryOrchestrator {
     return `Plan check: ${renderDeviations(check.deviations)}`;
   }
 
+  /** What a plan is checked against: the mission and the domain model, when the project has them. */
+  private planOptions(state: WorkflowState): { mission?: NonNullable<WorkflowState['mission']>; model?: NonNullable<WorkflowState['model']> } {
+    return { ...(state.mission ? { mission: state.mission } : {}), ...(state.model ? { model: state.model } : {}) };
+  }
+
+  /** Invariant ids the architect's plan touches, for the automation tester's contract. */
+  private touchedInvariants(state: WorkflowState): string[] {
+    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
+    return plan.ok ? touchedByPlan(plan.plan).invariants : [];
+  }
+
+  /** For the reviewer, as planCheck is: what the plan touches in the model and which touched invariants have a test. */
+  private modelCheck(state: WorkflowState): ReturnType<typeof modelCheck> | null {
+    if (!state.model) return null;
+    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
+    return plan.ok ? modelCheck(plan.plan, this.getLatestArtifactByPhase(state, 'automation-tester')) : null;
+  }
+
   private planCheck(state: WorkflowState): { deviations: ReturnType<typeof planDeviations>; automated_checks: string[] } | null {
-    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, state.mission ? { mission: state.mission } : {});
+    const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
     if (!plan.ok) return null;
     const builders: AgentName[] = ['backend-engineer', 'frontend-engineer', 'infrastructure-engineer'];
     const outputs = state.artifacts.filter(a => builders.includes(a.phase as AgentName)).map(a => a.content);
@@ -1032,6 +1051,8 @@ export class FactoryOrchestrator {
     const stack = state.stack ? { stack: stackForAgents(state.stack) } : {};
     // ... and whoever builds or judges an interface is handed the standing rules for it
     const uiRules = state.uiRules ? { ui_rules: uiRulesForAgents(state.uiRules) } : {};
+    // ... and whoever designs, builds, tests or judges the domain is handed the project's model of it
+    const domain = state.model ? { domain_model: modelForAgents(state.model) } : {};
 
     switch (agent) {
       case 'product-manager':
@@ -1039,19 +1060,20 @@ export class FactoryOrchestrator {
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':
-        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...stack, ...mission, ...language };
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...stack, ...mission, ...language, ...domain };
       case 'backend-engineer':
-        return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language };
+        return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language, ...domain };
       case 'infrastructure-engineer':
         return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack };
       case 'frontend-engineer':
-        return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...uiRules, ...character, ...lookfeel, ...language };
+        return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...uiRules, ...character, ...lookfeel, ...language, ...domain };
       case 'automation-tester':
         return {
           builderOutputs: this.getAllArtifactsByPhases(state, builders),
           architectOutput: architect,
           productManagerOutput: pm,
-          ...stack
+          ...stack,
+          ...domain
         };
       case 'e2e-tester':
         return {
@@ -1059,10 +1081,11 @@ export class FactoryOrchestrator {
           testerOutput: this.getLatestArtifactByPhase(state, 'automation-tester'),
           productManagerOutput: pm,
           ...stack,
-          ...uiRules
+          ...uiRules,
+          ...domain
         };
       case 'reviewer':
-        return { allArtifacts: compactArtifacts(state.artifacts), planCheck: this.planCheck(state), ...this.languageCheck(state), ...uiRules, ...mission, ...character, ...lookfeel, ...language };
+        return { allArtifacts: compactArtifacts(state.artifacts), planCheck: this.planCheck(state), ...(state.model ? { modelCheck: this.modelCheck(state) } : {}), ...this.languageCheck(state), ...uiRules, ...domain, ...mission, ...character, ...lookfeel, ...language };
       case 'customer-support':
         return { allArtifacts: compactArtifacts(state.artifacts), brief: state.issueBrief, ...character, ...lookfeel, ...language };
     }

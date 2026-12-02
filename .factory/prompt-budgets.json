@@ -11,15 +11,15 @@
       "context": 8000
     },
     "software-architect": {
-      "instructions": 4350,
+      "instructions": 4500,
       "context": 12000
     },
     "backend-engineer": {
-      "instructions": 2000,
+      "instructions": 2100,
       "context": 16000
     },
     "frontend-engineer": {
-      "instructions": 3700,
+      "instructions": 3800,
       "context": 16000
     },
     "infrastructure-engineer": {
@@ -27,15 +27,15 @@
       "context": 16000
     },
     "automation-tester": {
-      "instructions": 2150,
-      "context": 20000
-    },
-    "e2e-tester": {
       "instructions": 2300,
       "context": 20000
     },
+    "e2e-tester": {
+      "instructions": 2400,
+      "context": 20000
+    },
     "reviewer": {
-      "instructions": 3900,
+      "instructions": 4150,
       "context": 40000
     },
     "customer-support": {

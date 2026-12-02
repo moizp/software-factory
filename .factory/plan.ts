@@ -1,6 +1,8 @@
 import type { Mission } from './mission';
 import { missionIds } from './mission';
 import { VisualCheck, parseVisualChecks } from './evidence/checks';
+import type { Model } from './model';
+import { stem } from './language';
 
 /**
  * The architect's implementation plan: ordered phases, each with the files it touches and the checks that show it is
@@ -19,6 +21,21 @@ export interface PlanPhase {
   manual_checks: string[];
   /** Screens a change to the interface is photographed on, before and after. Absent when the phase touches no interface. */
   visual_checks?: VisualCheck[];
+  /** Entities of the project's domain model this phase touches, by name. Present when the project has a model. */
+  entities?: string[];
+  /** Invariant ids (I1, I2 ...) of the domain model this phase touches. Present when the project has a model. */
+  invariants?: string[];
+  /** Constraint ids (C1, C2 ...) of the domain model this phase touches. */
+  constraints?: string[];
+}
+
+/** A change to the domain model that the plan proposes. The plan does not make it: a person edits the glossary's model. */
+export const MODEL_CHANGE_KINDS = ['entity', 'relation', 'state', 'invariant', 'constraint', 'event'] as const;
+export interface ModelChange {
+  kind: (typeof MODEL_CHANGE_KINDS)[number];
+  /** The entity name, or the id (I3, C2) or event name being added or changed. */
+  name: string;
+  why: string;
 }
 
 /** A deep module: a small, stable interface in front of a complicated inside, with tests at the boundary. */
@@ -66,6 +83,8 @@ export interface ImplementationPlan {
   futures: Future[];
   /** Packages the plan adds. Absent means the plan did not say; an empty list says it adds none. */
   new_dependencies?: NewDependency[];
+  /** Additions or changes to the domain model the plan needs. A person sees them at plan approval and edits the model by pull request. */
+  model_changes?: ModelChange[];
 }
 
 const MAX_PHASES = 12;
@@ -114,12 +133,14 @@ function checkList(raw: unknown, where: string): { ok: true; checks: string[] } 
 }
 
 /** Checks what the architect sent. A bad plan is described precisely so the agent can fix it when asked again. */
-export function parsePlan(raw: unknown, opts: { mission?: Mission } = {}): Parsed {
+export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model } = {}): Parsed {
   if (!isRecord(raw)) return { ok: false, error: 'implementation_plan must be an object with a "phases" list' };
   const phases = raw.phases;
   if (!Array.isArray(phases) || phases.length === 0) return { ok: false, error: 'implementation_plan.phases must list at least one phase' };
   if (phases.length > MAX_PHASES) return { ok: false, error: `implementation_plan.phases has more than ${MAX_PHASES} phases; a person must be able to read it` };
 
+  const modelChanges = parseModelChanges(raw.model_changes);
+  if (!modelChanges.ok) return modelChanges;
   const out: PlanPhase[] = [];
   for (let i = 0; i < phases.length; i++) {
     const p = phases[i];
@@ -150,6 +171,8 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission } = {}): Parse
     }
     const visual = parseVisualChecks(p.visual_checks, `${where}.visual_checks`);
     if (!visual.ok) return { ok: false, error: visual.error };
+    const touched = modelTouch(p, where, opts.model, modelChanges.changes);
+    if (!touched.ok) return touched;
     out.push({
       name: p.name.trim(),
       ...(isString(p.goal) && p.goal.trim() ? { goal: p.goal.trim() } : {}),
@@ -157,21 +180,76 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission } = {}): Parse
       files: files.files,
       automated_checks: automated.checks,
       manual_checks: manual.checks,
-      ...(visual.value.length ? { visual_checks: visual.value } : {})
+      ...(visual.value.length ? { visual_checks: visual.value } : {}),
+      ...touched.fields
     });
   }
   const modules = parseModules(raw.modules);
   if (!modules.ok) return modules;
-  const changes = parseAssumedChanges(raw.assumed_changes);
-  if (!changes.ok) return changes;
+  const assumedChanges = parseAssumedChanges(raw.assumed_changes);
+  if (!assumedChanges.ok) return assumedChanges;
   const futures = parseFutures(raw.futures);
   if (!futures.ok) return futures;
   const deps = parseNewDependencies(raw.new_dependencies);
   if (!deps.ok) return deps;
   return {
     ok: true,
-    plan: { phases: out, modules: modules.modules, assumed_changes: changes.changes, futures: futures.futures, ...(deps.deps ? { new_dependencies: deps.deps } : {}) }
+    plan: {
+      phases: out, modules: modules.modules, assumed_changes: assumedChanges.changes, futures: futures.futures,
+      ...(deps.deps ? { new_dependencies: deps.deps } : {}),
+      ...(modelChanges.changes.length ? { model_changes: modelChanges.changes } : {})
+    }
   };
+}
+
+const MAX_MODEL_CHANGES = 20;
+
+function parseModelChanges(raw: unknown): { ok: true; changes: ModelChange[] } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, changes: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: `implementation_plan.model_changes must be a list of {"kind": ${MODEL_CHANGE_KINDS.join('|')}, "name", "why"} (leave it out when the plan needs no change to the domain model)` };
+  if (raw.length > MAX_MODEL_CHANGES) return { ok: false, error: `implementation_plan.model_changes has more than ${MAX_MODEL_CHANGES} entries; a plan that needs that much change to the model should be split` };
+  const changes: ModelChange[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (!isRecord(c) || !MODEL_CHANGE_KINDS.includes(c.kind as ModelChange['kind']) || !text(c.name) || !text(c.why, MIN_TEXT)) {
+      return { ok: false, error: `implementation_plan.model_changes[${i}] must be {"kind": ${MODEL_CHANGE_KINDS.join('|')}, "name": the entity, id or event, "why": what the plan needs it for}` };
+    }
+    changes.push({ kind: c.kind as ModelChange['kind'], name: c.name.trim(), why: c.why.trim() });
+  }
+  return { ok: true, changes };
+}
+
+/**
+ * What a phase says it touches in the domain model. With a model, `entities` and `invariants` must be present (empty for
+ * groundwork) and name only things the model has, unless the plan proposes them under model_changes.
+ */
+function modelTouch(p: Record<string, unknown>, where: string, model: Model | undefined, proposed: ModelChange[]): { ok: true; fields: Partial<PlanPhase> } | { ok: false; error: string } {
+  const fields: Partial<PlanPhase> = {};
+  const lists: Array<['entities' | 'invariants' | 'constraints', boolean]> = [['entities', true], ['invariants', true], ['constraints', false]];
+  const covered = new Set(proposed.map(c => stem(c.name)));
+  for (const [key, required] of lists) {
+    const raw = p[key];
+    if (raw === undefined) {
+      if (model && required) return { ok: false, error: `${where}.${key} is missing. The project has a domain model: list the ${key === 'entities' ? 'entities' : 'invariant ids (I1, I2 ...)'} this phase touches, or [] for groundwork that touches none` };
+      continue;
+    }
+    if (!Array.isArray(raw) || !raw.every(isString)) return { ok: false, error: `${where}.${key} must be a list of ${key === 'entities' ? 'entity names' : `${key === 'invariants' ? 'invariant' : 'constraint'} ids`}` };
+    const names = [...new Set((raw as string[]).map(s => s.trim()).filter(Boolean))];
+    if (model) {
+      const known = key === 'entities'
+        ? new Map(model.entities.map(e => [stem(e.name), e.name]))
+        : new Map((key === 'invariants' ? model.invariants : model.constraints).map(r => [stem(r.id), r.id]));
+      const canonical: string[] = [];
+      for (const n of names) {
+        const hit = known.get(stem(n));
+        if (hit) canonical.push(hit);
+        else if (covered.has(stem(n))) canonical.push(n);
+        else return { ok: false, error: `${where}.${key} names "${n}", which is not ${key === 'entities' ? 'an entity' : `${key === 'invariants' ? 'an invariant' : 'a constraint'}`} in the domain model (${[...known.values()].slice(0, 12).join(', ') || 'none'}). Use one that exists, or propose it under implementation_plan.model_changes for a person to decide` };
+      }
+      fields[key] = canonical;
+    } else fields[key] = names;
+  }
+  return { ok: true, fields };
 }
 
 const MAX_NEW_DEPENDENCIES = 10;
@@ -262,6 +340,10 @@ export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mis
   plan.phases.forEach((p, i) => {
     lines.push(`${i + 1}. **${p.name}**${p.goal ? `: ${p.goal}` : ''}`);
     if (mission) lines.push(`   - Serves: ${p.serves.length ? p.serves.join(', ') : 'no behaviour change directly (groundwork)'}`);
+    if (p.entities || p.invariants || p.constraints) {
+      const part = (label: string, v?: string[]): string => (v && v.length ? `${label} ${v.join(', ')}` : '');
+      lines.push(`   - Model: ${[part('entities', p.entities), part('invariants', p.invariants), part('constraints', p.constraints)].filter(Boolean).join('; ') || 'touches no entity (groundwork)'}`);
+    }
     lines.push(`   - Files (${p.files.length}): ${p.files.slice(0, 8).join(', ')}${p.files.length > 8 ? `, and ${p.files.length - 8} more` : ''}`);
     p.automated_checks.forEach(c => lines.push(`   - Automated: \`${c}\``));
     p.manual_checks.forEach(c => lines.push(`   - Manual: ${c}`));
@@ -282,6 +364,9 @@ export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mis
   lines.push(plan.assumed_changes.length
     ? `Assumed changes to how people work: ${plan.assumed_changes.map(c => `${c.change} (affects ${c.affects})`).join('; ')}`
     : 'Assumed changes to how people work: none');
+  if (plan.model_changes?.length) {
+    lines.push(`Model changes proposed (the plan does not make them; edit \`## Model\` in the glossary by pull request): ${plan.model_changes.map(c => `${c.kind} ${c.name} (${c.why})`).join('; ')}`);
+  }
   lines.push(plan.futures.length ? `Futures proposed: ${plan.futures.map(f => `${f.what} (${f.why})`).join('; ')}` : 'Futures proposed: none');
   if (mission) {
     const served = new Set(plan.phases.flatMap(ph => ph.serves));

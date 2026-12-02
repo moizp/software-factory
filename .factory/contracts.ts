@@ -3,6 +3,8 @@ import envelopeSchema from './contracts/envelope.schema.json';
 import { AGENT_CONTRACTS, isAgentName } from './pipeline';
 import { conformanceProblems, LookFeel } from './lookfeel';
 import { layoutCheckProblems } from './uirules';
+import { invariantTestProblems } from './model';
+import type { Model } from './model';
 import { Character, characterConformanceProblems } from './character';
 import { alignmentProblems, Declaration, Mission } from './mission';
 import { parsePlan, stubPlan } from './plan';
@@ -64,6 +66,10 @@ export interface ContractContext {
   character?: Character;
   /** True when standing UI rules are in force; the frontend engineer must then return layout_check. */
   uiRules?: boolean;
+  /** The project's domain model; plans must then name what they touch, and the automation tester must name a test per touched invariant. */
+  model?: Model;
+  /** Invariant ids the approved plan touches (for the automation tester). */
+  touchedInvariants?: string[];
 }
 
 /** Checks of a payload's content, beyond the presence of its keys. Only for a valid reply. */
@@ -71,13 +77,14 @@ function payloadProblems(response: unknown, agentName: string, context: Contract
   const r = response as Record<string, unknown>;
   if (r.valid !== true) return [];
   if (agentName === 'software-architect') {
-    const plan = parsePlan(r.implementation_plan, context.mission ? { mission: context.mission } : {});
+    const plan = parsePlan(r.implementation_plan, { ...(context.mission ? { mission: context.mission } : {}), ...(context.model ? { model: context.model } : {}) });
     if (!plan.ok) return [plan.error];
   }
   if (agentName === 'product-manager' && context.mission) {
     return alignmentProblems(context.mission, r, { serves: context.declared?.serves, exception: !!context.declared?.exception });
   }
   if (agentName === 'reviewer') return reviewProblems(r);
+  if (agentName === 'automation-tester' && context.model) return invariantTestProblems(r, context.model, context.touchedInvariants ?? []);
   if (agentName === 'frontend-engineer') {
     return [
       ...(context.lookfeel ? conformanceProblems(r) : []),
