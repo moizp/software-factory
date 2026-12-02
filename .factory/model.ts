@@ -4,7 +4,7 @@ import { parsePage } from './wiki';
 
 /**
  * A project's domain model (its small ontology): the things it is about, how they relate, which states they pass through,
- * what must always hold, who may do what, and which events say that something happened. It lives in the glossary page
+ * what must always hold, which rules bind what the project may do or allow (who may do what, limits, retention), and which events say that something happened. It lives in the glossary page
  * (docs/wiki/glossary.md) under "## Model", so the vocabulary and the model are one document and one source of truth.
  * Every entity is a glossary term, so each word has one meaning. Only a page whose Status is "current" is used.
  *
@@ -16,8 +16,8 @@ import { parsePage } from './wiki';
  *   | Invoice | draft, sent, paid | draft > sent; sent > paid |
  *   ### Invariants
  *   - I1: A sent Invoice's total never changes.
- *   ### Permissions
- *   - P1: Only staff of a Customer may void that Customer's Invoice.
+ *   ### Constraints
+ *   - C1: Only staff of a Customer may void that Customer's Invoice.
  *   ### Events
  *   | Event | Happens when |
  *   | invoice.sent | An Invoice moves from draft to sent |
@@ -38,7 +38,7 @@ export interface Model {
   entities: Entity[];
   states: StateMachine[];
   invariants: Rule[];
-  permissions: Rule[];
+  constraints: Rule[];
   events: DomainEvent[];
 }
 
@@ -215,7 +215,7 @@ export function parseModel(md: string, terms: Term[]): ModelParse {
     return out;
   };
   const invariants = rules('invariants', 'I');
-  const permissions = rules('permissions', 'P');
+  const constraints = rules('constraints', 'C');
   if (invariants.length === 0) warnings.push('no invariants: a model with no "this must always hold" gives testers and the reviewer nothing to check');
 
   // ---- events
@@ -240,7 +240,7 @@ export function parseModel(md: string, terms: Term[]): ModelParse {
 
   if (PLACEHOLDER.test(section)) errors.push('the Model section still contains template placeholders (<...>, TODO or TBD)');
 
-  const model: Model = { entities, states, invariants, permissions, events };
+  const model: Model = { entities, states, invariants, constraints, events };
   return errors.length ? { ok: false, errors, warnings } : { ok: true, model, warnings };
 }
 
@@ -256,14 +256,14 @@ export function modelForAgents(m: Model): Record<string, unknown> {
     })),
     ...(m.states.length ? { states: m.states.map(s => ({ entity: s.entity, states: s.states, moves: s.moves.map(v => `${v.from} > ${v.to}`) })) } : {}),
     ...(m.invariants.length ? { invariants: m.invariants.slice(0, AGENT_LIMITS.rules).map(r => `${r.id}: ${r.text}`) } : {}),
-    ...(m.permissions.length ? { permissions: m.permissions.slice(0, AGENT_LIMITS.rules).map(r => `${r.id}: ${r.text}`) } : {}),
+    ...(m.constraints.length ? { constraints: m.constraints.slice(0, AGENT_LIMITS.rules).map(r => `${r.id}: ${r.text}`) } : {}),
     ...(m.events.length ? { events: m.events.slice(0, AGENT_LIMITS.events).map(e => `${e.name}: ${e.when}`) } : {})
   };
 }
 
 export function renderModelLine(m: Model): string {
   const n = (x: number, one: string, many = `${one}s`): string => `${x} ${x === 1 ? one : many}`;
-  return [n(m.entities.length, 'entity', 'entities'), n(m.states.length, 'state machine'), n(m.invariants.length, 'invariant'), n(m.permissions.length, 'permission'), n(m.events.length, 'event')].join(', ');
+  return [n(m.entities.length, 'entity', 'entities'), n(m.states.length, 'state machine'), n(m.invariants.length, 'invariant'), n(m.constraints.length, 'constraint'), n(m.events.length, 'event')].join(', ');
 }
 
 // ---- loading ---------------------------------------------------------------------------------------------------------

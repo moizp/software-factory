@@ -35,10 +35,10 @@ The words this project uses for its own things, and what each means here, so a p
 <!-- What must always be true. One sentence, naming the entity it is about. Ids start with I. -->
 - I1: <An Entity's field never changes after a state.>
 
-### Permissions
+### Constraints
 
-<!-- Who may do what. Ids start with P. -->
-- P1: <Only a role may do something to an Entity.>
+<!-- Rules the project must obey on what it may do or allow, that no single entity's invariant covers: who may do what, limits and quotas, retention, regulation. Each names an entity. Leave empty if there are none. Ids start with C. -->
+- C1: <Only a role may do something to an Entity.>
 
 ### Events
 

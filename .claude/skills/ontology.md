@@ -28,9 +28,10 @@ The `## Model` section of `docs/wiki/glossary.md`, in the same page as `## Terms
 - I1: A sent Invoice's total never changes.
 - I2: The total of an Invoice is the sum of its Line amounts.
 
-### Permissions
+### Constraints
 
-- P1: Only a User of a Customer may void that Customer's Invoice.
+- C1: Only a User of a Customer may void that Customer's Invoice.
+- C2: A Customer on the free plan may have at most five Users.
 
 ### Events
 
@@ -44,10 +45,12 @@ The `## Model` section of `docs/wiki/glossary.md`, in the same page as `## Terms
 - **Every entity is a glossary term.** Add the term first (one meaning, the words to avoid). The check fails on an entity that is not a term, or that is a word the glossary says to avoid.
 - **Relations name a verb, a cardinality and an entity:** `<verb> one|many|zero or one <Entity>`. The target must be an entity of the model.
 - **States are for things with steps.** The first state is where it starts. Every move is `from > to` between listed states, and a move not listed is not allowed. A state nothing leads to is flagged.
-- **A rule names the entity it is about,** has a unique id (`I` for invariants, `P` for permissions), and is one sentence of 15 to 240 characters. If a test or a review could not fail on it, leave it out.
+- **A rule names the entity it is about,** has a unique id (`I` for invariants, `C` for constraints), and is one sentence of 15 to 240 characters. If a test or a review could not fail on it, leave it out.
+- **Constraints are rules the project must obey on what it may do or allow,** that no single entity's invariant covers: who may do what ("Only a User of a Customer may void that Customer's Invoice"), limits and quotas, retention, regulation. They are not file or tool permissions. Leave the section empty if there are none; a project with roles, teams, tenants, plans or regulation should fill it in early, because those are the rules that hurt most when guessed. An invariant says what is always true of an entity's data; a constraint says what the project must allow or refuse.
 - **Events are `entity.verb`,** lower case, starting with an entity of the model.
 - **Small.** At most 30 entities, 12 states per entity, 40 rules. A model is what a plan needs, not a picture of everything.
 - **Only a verified model is a rule.** `Status: draft` is a note; set `Status: current` when the people who know the domain confirm the glossary and the model.
+- **Any developer on the project may propose or approve a change to the model,** by pull request; agents never approve or merge one.
 - **People decide it, not agents.** An agent may suggest entities it found in code or a schema; it never invents a business rule. When a rule is unclear, ask (`/grill`).
 - **No tools beyond text.** Not RDF, OWL or a graph database: agents read tables and sentences, and the checks read the same.
 
