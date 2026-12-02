@@ -42,9 +42,9 @@ const MODEL = `## Model
 - I1: A sent Invoice's total never changes.
 - I2: The total of an Invoice is the sum of its Line amounts.
 
-### Permissions
+### Constraints
 
-- P1: Only a User of a Customer may void that Customer's Invoice.
+- C1: Only a User of a Customer may void that Customer's Invoice.
 
 ### Events
 
@@ -67,9 +67,9 @@ describe('the domain model', () => {
     expect(r.model.states[0].moves).toHaveLength(4);
     expect(r.model.invariants.map(i => i.id)).toEqual(['I1', 'I2']);
     expect(r.model.invariants[1].entities).toEqual(['Invoice', 'Line']);
-    expect(r.model.permissions[0].entities).toEqual(['Customer', 'Invoice', 'User']);
+    expect(r.model.constraints[0].entities).toEqual(['Customer', 'Invoice', 'User']);
     expect(r.model.events[0]).toMatchObject({ name: 'invoice.sent', entity: 'Invoice' });
-    expect(renderModelLine(r.model)).toBe('4 entities, 1 state machine, 2 invariants, 1 permission, 1 event');
+    expect(renderModelLine(r.model)).toBe('4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event');
   });
 
   it('every entity must be a glossary term, and not a word the glossary avoids', () => {
@@ -95,7 +95,7 @@ describe('the domain model', () => {
   it('a rule must name an entity, have a unique id with the right prefix, and a sensible length', () => {
     expect(errorsOf(MODEL.replace("- I1: A sent Invoice's total never changes.", '- I1: Totals never change after sending.')).join('\n')).toContain('I1 names no entity');
     expect(errorsOf(MODEL.replace('- I2:', '- I1:')).join('\n')).toContain('I1 is used twice');
-    expect(errorsOf(MODEL.replace('- P1:', '- X1:')).join('\n')).toContain('must start with P');
+    expect(errorsOf(MODEL.replace('- C1:', '- X1:')).join('\n')).toContain('must start with C');
     expect(errorsOf(MODEL.replace("A sent Invoice's total never changes.", 'Invoice fixed.')).join('\n')).toContain('I1 is too short');
   });
 
@@ -154,7 +154,7 @@ describe('the template and the check', () => {
     const good = path.join(tmp(), 'g.md'); fs.writeFileSync(good, page());
     const r = run(good);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('4 entities, 1 state machine, 2 invariants, 1 permission, 1 event');
+    expect(r.stdout).toContain('4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event');
     const bad = path.join(tmp(), 'b.md'); fs.writeFileSync(bad, page(MODEL.replace('has many Line', 'has many Payment')));
     const r2 = run(bad);
     expect(r2.status).toBe(1);
@@ -167,7 +167,7 @@ describe('the template and the check', () => {
     expect((await runChecks(ctx(project()), row))[0].status).toBe('skip');
     expect((await runChecks(ctx(project(page('', 'current').replace('\n\n\n', '\n'))), row))[0]).toMatchObject({ status: 'skip', detail: expect.stringContaining('## Model') });
     expect((await runChecks(ctx(project(page(MODEL, 'draft'))), row))[0].status).toBe('warn');
-    expect((await runChecks(ctx(project(page())), row))[0]).toMatchObject({ status: 'pass', detail: '4 entities, 1 state machine, 2 invariants, 1 permission, 1 event' });
+    expect((await runChecks(ctx(project(page())), row))[0]).toMatchObject({ status: 'pass', detail: '4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event' });
     expect((await runChecks(ctx(project(page(MODEL.replace('has many Line', 'has many Payment')))), row))[0].status).toBe('fail');
   });
 });

@@ -11,7 +11,7 @@ The factory's agents run apart and meet only through JSON handoffs. The glossary
 | Entities and relations | an Invoice belongs to one Customer and has many Lines | the architect's schema and API, so names and shapes agree across layers |
 | States and moves | draft > sent > paid; never paid > draft | the state machine builders write and the cases testers cover |
 | Invariants | a sent Invoice's total never changes | a test per invariant, and what the reviewer reads the diff against |
-| Permissions | only a User of a Customer may void its Invoice | the reviewer's security check |
+| Constraints | only a User of a Customer may void its Invoice; a free-plan Customer has at most five Users | tests of who may do what and of limits, and the reviewer's security check |
 | Events | `invoice.sent` | the same names in the e2e tests and the support docs |
 
 It is deliberately small and plain text (tables and sentences in the glossary page). Not RDF, OWL, a reasoner or a graph database: agents read text, the checks read the same text, and anything heavier is upkeep against the few-dependencies principle. It grows a slice at a time with `/grill` and the glossary; a model written whole before any code would be the spec compiler the factory rejects.
@@ -45,11 +45,17 @@ Each step is its own pull request, small, tests first. Protected paths (`.factor
 1. **Required by default for new projects once a project has a user-facing feature;** optional for a library or a tool with no user-facing part. O2 builds this: a run with `FACTORY_REQUIRE_MODEL=1` refuses to start without a current model, and the setup guide sets it for a project with a UI.
 2. **The model stays in the glossary page** (`## Model` in `docs/wiki/glossary.md`): one Status, one review. Split it out only if the page passes about 300 lines.
 3. **Any developer using the factory may make or approve a change to the model.** There is no owner-only gate. A change is a pull request, and a person (any developer on the project) merges it; agents never approve or merge one (O5 adds the glossary to the protected paths so that holds).
-4. **Permissions stay in the format, optional.** See below for what they mean.
+4. **The section is called Constraints, not Permissions,** because the rules are wider than who may do what. It stays in the format, optional. See below.
 
-## What "permissions" means here
+## What "constraints" means here
 
-A permission is a business rule about who may do what to which thing in the project's own domain, written as one sentence naming an entity: "Only a User of a Customer may void that Customer's Invoice", "A Reader may not edit a Chapter". It is not a file permission, a GitHub permission or what Claude may do. It gives the reviewer's security check, and the tests for who can see or change what, something concrete to test against, and it keeps authorisation rules from being invented differently in the API, the UI and the tests. A project with a single kind of user and no sharing can leave the section empty; a project with roles, teams, tenants or ownership should fill it in early, because those are the rules that hurt most when guessed.
+A constraint is a rule the project must obey on what it may do or allow, written as one sentence naming an entity, that no single entity's invariant covers. Three kinds, with examples:
+
+- **Who may do what:** "Only a User of a Customer may void that Customer's Invoice." "A Reader may not edit a Chapter."
+- **Limits and quotas:** "A Customer on the free plan may have at most five Users."
+- **Retention and regulation:** "An Invoice is kept for seven years after it is paid." "Personal data of a User is deleted within 30 days of a request."
+
+It is not a file permission, a GitHub permission or what Claude may do. The difference from an invariant: an invariant says what is always true of an entity's data ("a sent Invoice's total never changes"); a constraint says what the project must allow or refuse. Constraints give tests (who can see or change what, what happens at the limit) and the reviewer's security check something concrete to check, and they keep the same rule from being invented differently in the API, the UI and the tests. A project with one kind of user, no plans and no regulation can leave the section empty; a project with roles, teams, tenants, plans or regulation should fill it in early, because those are the rules that hurt most when guessed.
 
 ## Risks
 
