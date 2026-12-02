@@ -9,6 +9,7 @@ import { languageFile, loadLanguage } from '../../language';
 import { loadLookFeel, lookFeelFile } from '../../lookfeel';
 import { loadCharacter, characterFile } from '../../character';
 import { loadMission, missionFile } from '../../mission';
+import { loadModel, modelFile, renderModelLine } from '../../model';
 import { Policy, evaluatePolicy, parsePolicy } from '../../policy-engine';
 import { AGENT_NAMES, agentFilePath } from '../../pipeline';
 import { measurePrompts } from '../../prompts';
@@ -112,6 +113,19 @@ export const offlineChecks: Check[] = [
     if ('skipped' in l) return { found: true, skipped: l.skipped };
     return l.result.ok ? { found: true, summary: `${l.result.terms.length} term(s)` } : { found: true, errors: l.result.errors };
   }),
+  {
+    id: 'project.model',
+    tier: 'offline',
+    title: 'The domain model (the glossary page\'s "## Model") parses and every entity is a glossary term',
+    run: ctx => {
+      const l = loadModel(modelFile(ctx.projectDir));
+      const next = 'Run `/ontology` once the glossary is current';
+      if (!l.found) return skip(l.reason === 'no-file' ? 'no docs/wiki/glossary.md: agents are not given a domain model' : 'the glossary has no "## Model" section: agents are not given a domain model', next);
+      if ('skipped' in l) return warn(`not used by the agents: ${l.skipped}`, undefined, next);
+      if (!l.result.ok) return fail(`${l.result.errors.length} problem(s)`, bullets(l.result.errors), next);
+      return pass(renderModelLine(l.result.model), l.result.warnings.length ? bullets(l.result.warnings) : undefined);
+    }
+  },
   declaration('project.wiki', 'The wiki passes its checks', 'no docs/wiki: nothing is recorded for later sessions', 'Copy templates/project/docs/wiki to docs/wiki and fill the draft pages from the repository', ctx => {
     const dir = wikiDir(ctx.projectDir);
     if (!fs.existsSync(dir)) return { found: false };

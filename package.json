@@ -41,6 +41,8 @@
     "claudemd:check": "ts-node .factory/claudemd-cli.ts check",
     "language": "ts-node .factory/language-cli.ts",
     "language:check": "ts-node .factory/language-cli.ts check",
+    "model": "ts-node .factory/model-cli.ts",
+    "model:check": "ts-node .factory/model-cli.ts check",
     "wiki": "ts-node .factory/wiki-cli.ts",
     "wiki:check": "ts-node .factory/wiki-cli.ts check",
     "character:check": "ts-node .factory/character-cli.ts check",
