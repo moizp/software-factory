@@ -35,6 +35,7 @@ write it down ─▶ decisions as wiki records, new words in the glossary, the d
 - **Walk the tree, do not survey it.** Settle a decision before the ones that depend on it.
 - **Challenge, kindly.** If an answer conflicts with the mission, the character, an earlier answer or the code, say so and ask which wins.
 - **Terms are decisions.** When a new word appears, add it to the glossary with its avoid words, or ask which existing word it is.
+- **Things, steps and rules belong in the model.** When the talk reveals something the project keeps track of, the steps it passes through, or a rule that must hold, record it under `## Model` in the glossary as a draft (entity, state, invariant, constraint). Only what the user stated; a missing rule is a question, not a guess. A change to a current model is a pull request any developer may open.
 - **Name the human-system changes.** If the design needs a person to do something differently (a role, a workflow, a skill, a protocol), say it plainly and record it as an assumed change.
 - **Nothing silently assumed.** Unknowns go into the page as open questions with an owner.
 - **The person decides.** The model recommends, summarises and records. It does not approve the concept for them.

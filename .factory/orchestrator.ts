@@ -13,6 +13,7 @@ import { Logger } from './logger';
 import { STAGES, Stage, AgentName, AGENT_NAMES, agentFilePath } from './pipeline';
 import { validateContract, normalizeResponse, stubPayload, ContractContext } from './contracts';
 import { compactArtifacts, describePack, packContext } from './context';
+import { loadModel, modelFile, modelRequirement, renderModelLine } from './model';
 import { languageFile, languageForAgents, languageHits, loadLanguage, renderLanguageLine, requireLanguage } from './language';
 import { characterFile, characterForAgents, loadCharacter, renderCharacterLine, requireCharacter } from './character';
 import { loadLookFeel, lookFeelFile, lookFeelForAgents, renderLookFeelLine, requireLookFeel } from './lookfeel';
@@ -275,6 +276,35 @@ export class FactoryOrchestrator {
    * Reads the stack from project.config.json (SvelteKit and TypeScript when the project declares no frontend). Agents never
    * see the config file, so this is how a declared stack reaches them. It never stops a run.
    */
+  /**
+   * Checks the domain model before work starts. A project with a user-facing feature must have a current, usable one
+   * (see modelRequirement); an unusable model always stops the run. The model is not yet handed to the agents (O3).
+   */
+  private checkModel(state: WorkflowState): WorkflowState {
+    const need = modelRequirement(process.cwd(), process.env, !!state.lookfeel || fs.existsSync(lookFeelFile()));
+    const load = loadModel(modelFile());
+    const stop = (message: string): WorkflowState => ({ ...addNote(state, `${message}. The workflow stops here: ${need.why}`), status: 'failed' });
+    if (!load.found) {
+      const message = load.reason === 'no-file'
+        ? `No domain model: there is no glossary page at ${modelFile()}`
+        : `No domain model: ${modelFile()} has no "## Model" section (run /ontology; see .claude/skills/ontology.md)`;
+      if (need.required) return stop(message);
+      this.logger.warn(message);
+      return addNote(state, message);
+    }
+    if ('skipped' in load) {
+      const message = `The domain model in ${load.file} is not used: ${load.skipped}`;
+      return need.required ? stop(message) : addNote(state, message);
+    }
+    if (!load.result.ok) {
+      this.logger.error(`Domain model is not usable: ${load.result.errors.join('; ')}`);
+      return { ...addNote(state, `The domain model in ${load.file} is not usable: ${load.result.errors.join('; ')}`), status: 'failed' };
+    }
+    let next = addNote(state, `Domain model checked: ${renderModelLine(load.result.model)}`);
+    for (const w of load.result.warnings) next = addNote(next, `Domain model advice: ${w}`);
+    return next;
+  }
+
   private attachStack(state: WorkflowState): WorkflowState {
     const stack = loadStack();
     return addNote({ ...state, stack }, `Stack: ${renderStackLine(stack)}`);
@@ -673,6 +703,7 @@ export class FactoryOrchestrator {
       if (state.status !== 'failed') state = this.attachCharacter(state);
       if (state.status !== 'failed') state = this.attachLookFeel(state);
       if (state.status !== 'failed') state = this.attachLanguage(state);
+      if (state.status !== 'failed') state = this.checkModel(state);
       if (state.status !== 'failed') state = this.attachStack(state);
       if (state.status !== 'failed') state = this.attachUiRules(state);
       if (state.status === 'failed') {

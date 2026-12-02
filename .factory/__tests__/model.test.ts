@@ -165,9 +165,134 @@ describe('the template and the check', () => {
     const ctx = (dir: string) => ({ factoryRoot: root, projectDir: dir, flags: { quick: true, live: false as const, github: false, createLabels: false, brief: 'b', tokenCap: 1 } });
     const project = (md?: string): string => { const d = tmp(); if (md !== undefined) { fs.mkdirSync(path.join(d, 'docs', 'wiki'), { recursive: true }); fs.writeFileSync(path.join(d, 'docs', 'wiki', 'glossary.md'), md); } return d; };
     expect((await runChecks(ctx(project()), row))[0].status).toBe('skip');
-    expect((await runChecks(ctx(project(page('', 'current').replace('\n\n\n', '\n'))), row))[0]).toMatchObject({ status: 'skip', detail: expect.stringContaining('## Model') });
+    expect((await runChecks(ctx(project(page('', 'current').replace('\n\n\n', '\n'))), row))[0]).toMatchObject({ status: 'warn', detail: expect.stringContaining('## Model') });
     expect((await runChecks(ctx(project(page(MODEL, 'draft'))), row))[0].status).toBe('warn');
     expect((await runChecks(ctx(project(page())), row))[0]).toMatchObject({ status: 'pass', detail: '4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event' });
     expect((await runChecks(ctx(project(page(MODEL.replace('has many Line', 'has many Payment')))), row))[0].status).toBe('fail');
+  });
+});
+
+describe('when a model is required (O2)', () => {
+  const { modelRequirement } = require('../model') as typeof import('../model');
+  const dirWith = (files: Record<string, string> = {}): string => { const d = tmp(); for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); } return d; };
+
+  it('is required for a project that declares a look and feel, and not for one that does not', () => {
+    expect(modelRequirement(dirWith({ 'LOOKFEEL.md': '# x' }), {})).toMatchObject({ required: true, why: expect.stringContaining('user-facing feature') });
+    expect(modelRequirement(dirWith(), {})).toMatchObject({ required: false, why: expect.stringContaining('no user-facing feature') });
+    expect(modelRequirement(dirWith(), {}, true).required).toBe(true);
+  });
+  it('FACTORY_REQUIRE_MODEL beats project.config.json, which beats the default', () => {
+    const ui = dirWith({ 'LOOKFEEL.md': '# x', 'project.config.json': JSON.stringify({ require_model: false }) });
+    expect(modelRequirement(ui, {})).toMatchObject({ required: false, why: expect.stringContaining('require_model is false') });
+    expect(modelRequirement(ui, { FACTORY_REQUIRE_MODEL: '1' })).toMatchObject({ required: true, why: 'FACTORY_REQUIRE_MODEL is on' });
+    const lib = dirWith({ 'project.config.json': JSON.stringify({ require_model: true }) });
+    expect(modelRequirement(lib, {}).required).toBe(true);
+    expect(modelRequirement(lib, { FACTORY_REQUIRE_MODEL: '0' })).toMatchObject({ required: false, why: 'FACTORY_REQUIRE_MODEL is off' });
+    expect(modelRequirement(dirWith({ 'project.config.json': 'not json' }), {}).required).toBe(false);
+  });
+
+  describe('project.model in npm run verify', () => {
+    const row = offlineChecks.filter(c => c.id === 'project.model');
+    const ctx = (dir: string) => ({ factoryRoot: root, projectDir: dir, flags: { quick: true, live: false as const, github: false, createLabels: false, brief: 'b', tokenCap: 1 } });
+    const project = (glossary: string | null, extra: Record<string, string> = {}): string => {
+      const d = tmp();
+      if (glossary !== null) { fs.mkdirSync(path.join(d, 'docs', 'wiki'), { recursive: true }); fs.writeFileSync(path.join(d, 'docs', 'wiki', 'glossary.md'), glossary); }
+      for (const [f, t] of Object.entries(extra)) fs.writeFileSync(path.join(d, f), t);
+      return d;
+    };
+    const withEnv = async <T>(value: string | undefined, fn: () => Promise<T>): Promise<T> => {
+      const before = process.env.FACTORY_REQUIRE_MODEL;
+      if (value === undefined) delete process.env.FACTORY_REQUIRE_MODEL; else process.env.FACTORY_REQUIRE_MODEL = value;
+      try { return await fn(); } finally { if (before === undefined) delete process.env.FACTORY_REQUIRE_MODEL; else process.env.FACTORY_REQUIRE_MODEL = before; }
+    };
+    const noModel = page('', 'current').replace('\n\n\n', '\n');
+
+    it('warns when the glossary is current and has no model, so setup is not skipped by accident', async () => {
+      const r = (await withEnv(undefined, () => runChecks(ctx(project(noModel)), row)))[0];
+      expect(r).toMatchObject({ status: 'warn', detail: expect.stringContaining('current but has no "## Model"'), next: expect.stringContaining('/ontology') });
+    });
+    it('skips when the glossary is still a draft, and when there is no glossary and nothing is required', async () => {
+      expect((await withEnv(undefined, () => runChecks(ctx(project(noModel.replace('Status: current', 'Status: draft'))), row)))[0].status).toBe('skip');
+      expect((await withEnv(undefined, () => runChecks(ctx(project(null)), row)))[0].status).toBe('skip');
+    });
+    it('fails when a model is required and missing, a draft, or there is no glossary, and says why', async () => {
+      const ui = { 'LOOKFEEL.md': '# x' };
+      const missing = (await withEnv(undefined, () => runChecks(ctx(project(noModel, ui)), row)))[0];
+      expect(missing).toMatchObject({ status: 'fail', detail: expect.stringContaining('a run stops without one because the project has a user-facing feature') });
+      expect((await withEnv(undefined, () => runChecks(ctx(project(page(MODEL, 'draft'), ui)), row)))[0].status).toBe('fail');
+      expect((await withEnv(undefined, () => runChecks(ctx(project(null, ui)), row)))[0]).toMatchObject({ status: 'fail', next: expect.stringContaining('/language') });
+      expect((await withEnv('1', () => runChecks(ctx(project(noModel)), row)))[0].status).toBe('fail');
+      expect((await withEnv('0', () => runChecks(ctx(project(noModel, ui)), row)))[0].status).toBe('warn');
+    });
+    it('passes a good model whether or not it is required', async () => {
+      expect((await withEnv('1', () => runChecks(ctx(project(page())), row)))[0].status).toBe('pass');
+    });
+  });
+});
+
+describe('the orchestrator with a required model (O2)', () => {
+  const { FactoryOrchestrator } = require('../orchestrator') as typeof import('../orchestrator');
+  const { stubPayload } = require('../contracts') as typeof import('../contracts');
+  const { retryConfig } = require('./fixtures') as typeof import('./fixtures');
+  const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, totalTokens: 100, costUsd: 0, turns: 1 };
+  const dir = tmp();
+  const file = path.join(dir, 'glossary.md');
+  const keys = ['FACTORY_LANGUAGE_FILE', 'FACTORY_REQUIRE_MODEL', 'FACTORY_DATA_DIR', 'FACTORY_IGNORE_WIP', 'FACTORY_CHARACTER_FILE', 'FACTORY_LOOKFEEL_FILE', 'FACTORY_MISSION_FILE'];
+  const saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const k of keys) saved[k] = process.env[k];
+    process.env.FACTORY_DATA_DIR = fs.mkdtempSync(path.join(dir, 'data-'));
+    process.env.FACTORY_IGNORE_WIP = '1';
+    process.env.FACTORY_LANGUAGE_FILE = file;
+    for (const k of ['CHARACTER', 'LOOKFEEL', 'MISSION']) process.env[`FACTORY_${k}_FILE`] = path.join(dir, `no-${k}.md`);
+  });
+  afterEach(() => { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+
+  const run = async () => {
+    const seen: string[] = [];
+    const invoker = (async (_s: unknown, agent: string) => { seen.push(agent); return { phase: agent, valid: true, ...stubPayload(agent), usage }; }) as any;
+    const state = await new FactoryOrchestrator(invoker, false, undefined, retryConfig).executeWorkflow('Build', 1, {}, undefined, { until: 'analyzer' });
+    return { state, seen };
+  };
+
+  it('stops before any agent runs when a model is required and the glossary has none', async () => {
+    fs.writeFileSync(file, page().replace(MODEL, ''));
+    process.env.FACTORY_REQUIRE_MODEL = '1';
+    const { state, seen } = await run();
+    expect(state.status).toBe('failed');
+    expect(seen).toEqual([]);
+    expect(state.notes.join('\n')).toMatch(/has no "## Model" section.*The workflow stops here: FACTORY_REQUIRE_MODEL is on/);
+  });
+  it('stops when the model is still a draft, and says its Status is not current', async () => {
+    fs.writeFileSync(file, page(MODEL, 'draft'));
+    process.env.FACTORY_REQUIRE_MODEL = '1';
+    const { state, seen } = await run();
+    expect(state.status).toBe('failed');
+    expect(seen).toEqual([]);
+    expect(state.notes.join('\n')).toMatch(/domain model in .* is not used: its Status is "draft", not "current"\. The workflow stops here/);
+  });
+  it('carries on with a note when the model is missing and not required', async () => {
+    fs.writeFileSync(file, page().replace(MODEL, ''));
+    process.env.FACTORY_REQUIRE_MODEL = '0';
+    const { state, seen } = await run();
+    expect(state.status).not.toBe('failed');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(state.notes.join('\n')).toContain('No domain model:');
+  });
+  it('always stops on a model that is broken, required or not', async () => {
+    fs.writeFileSync(file, page(MODEL.replace('has many Line', 'has many Payment')));
+    process.env.FACTORY_REQUIRE_MODEL = '0';
+    const { state, seen } = await run();
+    expect(state.status).toBe('failed');
+    expect(seen).toEqual([]);
+    expect(state.notes.join('\n')).toContain('"Payment", which is not an entity');
+  });
+  it('runs on a good model and records what it checked', async () => {
+    fs.writeFileSync(file, page());
+    process.env.FACTORY_REQUIRE_MODEL = '1';
+    const { state, seen } = await run();
+    expect(state.status).not.toBe('failed');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(state.notes.join('\n')).toContain('Domain model checked: 4 entities, 1 state machine, 2 invariants, 1 constraint, 1 event');
   });
 });

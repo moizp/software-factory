@@ -216,6 +216,10 @@ Hand-written CSS is capped so it cannot grow forever (`npm run css:check`, `.cla
 
 Never raise a number to pass the check; restructure, or ask a person.
 
+### Domain model
+
+`require_model` (`true` or `false`) says whether a run needs a current domain model (`## Model` in `docs/wiki/glossary.md`, `docs/ONTOLOGY.md`). Unset, a project that has declared a look and feel (`LOOKFEEL.md`) is required to have one and any other is not. `FACTORY_REQUIRE_MODEL=1` or `0` overrides it. A model that does not parse always stops a run.
+
 ### Cloud options review
 
 `cloud_options_reviewed` (`"YYYY-MM-DD"`) records when the project last reviewed its options for running agents in the cloud against the providers' current pages. Review every three months and when a lane hits a limit; see `docs/CLOUD-RUNNERS.md`, section 8, and `templates/project/docs/cloud-options.md`.

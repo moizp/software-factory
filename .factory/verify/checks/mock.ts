@@ -24,7 +24,7 @@ async function inProject<T>(prepare: (dir: string) => void, env: Record<string, 
     // The orchestrator logs to the console; the report is the output here
     console.log = console.info = console.debug = console.warn = () => {};
     for (const k of Object.keys(process.env)) if (/^(GITHUB_|FACTORY_)/.test(k)) delete process.env[k];
-    Object.assign(process.env, { FACTORY_DATA_DIR: data, FACTORY_IGNORE_WIP: '1', FACTORY_PLAN_APPROVAL: '0', ...env });
+    Object.assign(process.env, { FACTORY_DATA_DIR: data, FACTORY_IGNORE_WIP: '1', FACTORY_PLAN_APPROVAL: '0', FACTORY_REQUIRE_MODEL: '0', ...env });
     process.chdir(dir);
     return await body();
   } finally {
