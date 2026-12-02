@@ -37,7 +37,7 @@ The words this project uses for its own things, and what each means here, so a p
 
 ### Permissions
 
-<!-- Who may do what. Ids start with P. -->
+<!-- Business rules about who may do what to which entity (a role, an action, an entity), not file or tool permissions. Leave empty for one kind of user and no sharing. Ids start with P. -->
 - P1: <Only a role may do something to an Entity.>
 
 ### Events

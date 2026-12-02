@@ -34,18 +34,22 @@ Each step is its own pull request, small, tests first. Protected paths (`.factor
 | Step | What | Done when |
 |---|---|---|
 | O1 | Format, parser, check, `/ontology`, template, verify row (this change) | `npm run model:check` passes a good page and fails a broken one, and `project.model` shows in `npm run verify` |
-| O2 | Make it part of setup. `FACTORY_REQUIRE_MODEL=1` (as for the glossary) stops a run without a current model; `project.model` becomes a warning, not a skip, once the glossary is current; the setup guide and the next steps in `npm run verify` list it; `/grill` offers to draft entities when it finds a domain question | a project with a current glossary and no model is told so by `npm run verify`, and a required-model run refuses to start without one |
+| O2 | Make it part of setup, required once the project has a user-facing feature (decision 1). `FACTORY_REQUIRE_MODEL=1` (as for the glossary) stops a run without a current model; `project.model` becomes a warning, not a skip, once the glossary is current; the setup guide and the next steps in `npm run verify` list it; `/grill` offers to draft entities when it finds a domain question | a project with a current glossary and no model is told so by `npm run verify`, and a required-model run refuses to start without one |
 | O3 | Hand it to the agents. `domain_model` goes (protected, in a fixed place) to the architect, backend and frontend engineers, both testers and the reviewer, within their token budgets. The plan's phases name the `entities` and `invariants` they touch, and the parser rejects an id the model lacks unless the plan lists it under `model_changes`, which the person sees at plan approval. The automation tester returns `invariant_tests` (invariant id to test file). The reviewer gets a `modelCheck` of which touched invariants have a test, as it gets `planCheck` | a plan that touches an unknown entity is sent back; a touched invariant with no test is shown to the reviewer; the mock run shows each agent receiving the model |
 | O4 | Check the code. `npm run model:code-check` compares names in the core layer (types, state unions, event names) with the model and reports an entity or a state the model does not have, and a move the code allows that the model does not. Starts narrow: TypeScript in `src/lib/core`, as `boundaries:check` does | a state added in code without the model fails the check; runs once builders write real code (F6, T1) |
-| O5 | Keep it true. A change to the model goes through a pull request a person merges (`docs/wiki/glossary.md` is added to the policy's protected paths); a weekly sweep compares the model with the code and the wiki's `Last verified` date and opens one issue while they disagree; `/ontology` can start from the code and list what drifted | an agent cannot edit the rules it is judged by, and a stale model is reported without anyone asking |
+| O5 | Keep it true. A change to the model goes through a pull request that any developer on the project may make and a person merges (`docs/wiki/glossary.md` is added to the policy's protected paths, decision 3); a weekly sweep compares the model with the code and the wiki's `Last verified` date and opens one issue while they disagree; `/ontology` can start from the code and list what drifted | an agent cannot edit the rules it is judged by, and a stale model is reported without anyone asking |
 | O6 | Measure it. On one real project build the same feature with and without the model, and compare the reviewer's findings about names, states and rules, the plan changes a person asked for, and tokens | a written result in the project's wiki; keep or drop the capability on that evidence, not on belief |
 
-## Decisions for the owner
+## Decisions (settled 2 December 2026)
 
-- Required by default for new projects, or optional with a warning? (Recommended: required once a project has a user-facing feature; optional for a library.)
-- Stay in the glossary page, or a separate `docs/wiki/model.md`? (Recommended: stay, so there is one Status and one review; split only if the page passes about 300 lines.)
-- Who approves a change to the model: the project owner only, or any code owner?
-- Is `permissions` worth the cost at first, or start with entities, states and invariants? (Kept in the format, optional.)
+1. **Required by default for new projects once a project has a user-facing feature;** optional for a library or a tool with no user-facing part. O2 builds this: a run with `FACTORY_REQUIRE_MODEL=1` refuses to start without a current model, and the setup guide sets it for a project with a UI.
+2. **The model stays in the glossary page** (`## Model` in `docs/wiki/glossary.md`): one Status, one review. Split it out only if the page passes about 300 lines.
+3. **Any developer using the factory may make or approve a change to the model.** There is no owner-only gate. A change is a pull request, and a person (any developer on the project) merges it; agents never approve or merge one (O5 adds the glossary to the protected paths so that holds).
+4. **Permissions stay in the format, optional.** See below for what they mean.
+
+## What "permissions" means here
+
+A permission is a business rule about who may do what to which thing in the project's own domain, written as one sentence naming an entity: "Only a User of a Customer may void that Customer's Invoice", "A Reader may not edit a Chapter". It is not a file permission, a GitHub permission or what Claude may do. It gives the reviewer's security check, and the tests for who can see or change what, something concrete to test against, and it keeps authorisation rules from being invented differently in the API, the UI and the tests. A project with a single kind of user and no sharing can leave the section empty; a project with roles, teams, tenants or ownership should fill it in early, because those are the rules that hurt most when guessed.
 
 ## Risks
 
