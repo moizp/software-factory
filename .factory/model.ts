@@ -1,5 +1,7 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import { languageFile, loadLanguage, stem, Term } from './language';
+import { lookFeelFile } from './lookfeel';
 import { parsePage } from './wiki';
 
 /**
@@ -264,6 +266,30 @@ export function modelForAgents(m: Model): Record<string, unknown> {
 export function renderModelLine(m: Model): string {
   const n = (x: number, one: string, many = `${one}s`): string => `${x} ${x === 1 ? one : many}`;
   return [n(m.entities.length, 'entity', 'entities'), n(m.states.length, 'state machine'), n(m.invariants.length, 'invariant'), n(m.constraints.length, 'constraint'), n(m.events.length, 'event')].join(', ');
+}
+
+// ---- whether a model is required -----------------------------------------------------------------------------------
+
+export interface ModelRequirement { required: boolean; why: string }
+
+/**
+ * A project with a user-facing feature needs its model before work starts (decision 1 in docs/ONTOLOGY.md). Said in this
+ * order: FACTORY_REQUIRE_MODEL (1 or 0) beats `require_model` in project.config.json, which beats the default, which is
+ * required when the project has declared a look and feel (LOOKFEEL.md), because that is how a project says it has a UI.
+ * A library or tool with no user-facing part is not required to have one.
+ */
+export function modelRequirement(cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, hasUi?: boolean): ModelRequirement {
+  const flag = (env.FACTORY_REQUIRE_MODEL ?? '').trim().toLowerCase();
+  if (/^(1|true)$/.test(flag)) return { required: true, why: 'FACTORY_REQUIRE_MODEL is on' };
+  if (/^(0|false)$/.test(flag)) return { required: false, why: 'FACTORY_REQUIRE_MODEL is off' };
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(cwd, 'project.config.json'), 'utf-8')) as { require_model?: unknown };
+    if (typeof cfg.require_model === 'boolean') return { required: cfg.require_model, why: `require_model is ${cfg.require_model} in project.config.json` };
+  } catch { /* no config, or not readable: the default applies */ }
+  const ui = hasUi ?? fs.existsSync(lookFeelFile(cwd, env));
+  return ui
+    ? { required: true, why: 'the project has a user-facing feature (it declares a look and feel); set require_model to false in project.config.json if it has none' }
+    : { required: false, why: 'the project declares no look and feel, so it is treated as having no user-facing feature' };
 }
 
 // ---- loading ---------------------------------------------------------------------------------------------------------

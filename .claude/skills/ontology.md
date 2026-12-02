@@ -59,7 +59,7 @@ The `## Model` section of `docs/wiki/glossary.md`, in the same page as `## Terms
 | Where | What happens | Status |
 |---|---|---|
 | `npm run model:check`, `project.model` in `npm run verify` | the section parses, every entity is a term, relations and moves refer to things that exist | Built |
-| Setup (`docs/GETTING-STARTED.md`) | `/ontology` is a step after `/language` | Built (a step, not yet required) |
+| Setup (`docs/GETTING-STARTED.md`) | `/ontology` is a step after `/language`; required before a run when the project has a user-facing feature (`docs/ONTOLOGY.md`, O2) | Built |
 | Agents | the model is handed to the architect, builders, testers and reviewer | Not built (O3 in `docs/ONTOLOGY.md`) |
 | Plans | phases name the entities and invariants they touch | Not built (O3) |
 | Tests and review | a test per invariant a phase touches; the reviewer checks the diff against the model | Not built (O3) |

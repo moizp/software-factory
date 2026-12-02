@@ -9,7 +9,7 @@ import { languageFile, loadLanguage } from '../../language';
 import { loadLookFeel, lookFeelFile } from '../../lookfeel';
 import { loadCharacter, characterFile } from '../../character';
 import { loadMission, missionFile } from '../../mission';
-import { loadModel, modelFile, renderModelLine } from '../../model';
+import { loadModel, modelFile, modelRequirement, renderModelLine } from '../../model';
 import { Policy, evaluatePolicy, parsePolicy } from '../../policy-engine';
 import { AGENT_NAMES, agentFilePath } from '../../pipeline';
 import { measurePrompts } from '../../prompts';
@@ -118,10 +118,18 @@ export const offlineChecks: Check[] = [
     tier: 'offline',
     title: 'The domain model (the glossary page\'s "## Model") parses and every entity is a glossary term',
     run: ctx => {
-      const l = loadModel(modelFile(ctx.projectDir));
-      const next = 'Run `/ontology` once the glossary is current';
-      if (!l.found) return skip(l.reason === 'no-file' ? 'no docs/wiki/glossary.md: agents are not given a domain model' : 'the glossary has no "## Model" section: agents are not given a domain model', next);
-      if ('skipped' in l) return warn(`not used by the agents: ${l.skipped}`, undefined, next);
+      const file = modelFile(ctx.projectDir);
+      const l = loadModel(file);
+      const need = modelRequirement(ctx.projectDir);
+      const next = 'Run `/ontology` once the glossary is current (docs/ONTOLOGY.md)';
+      const because = need.required ? `; a run stops without one because ${need.why}` : '';
+      if (!l.found) {
+        if (l.reason === 'no-file') return need.required ? fail(`no docs/wiki/glossary.md, so no domain model${because}`, undefined, 'Run `/language`, then `/ontology`') : skip('no docs/wiki/glossary.md: agents are not given a domain model', next);
+        const glossaryCurrent = 'result' in loadLanguage(file);
+        if (need.required) return fail(`the glossary has no "## Model" section${because}`, undefined, next);
+        return glossaryCurrent ? warn('the glossary is current but has no "## Model" section: agents are not given a domain model', undefined, next) : skip('the glossary has no "## Model" section yet', next);
+      }
+      if ('skipped' in l) return need.required ? fail(`the model is not used: ${l.skipped}${because}`, undefined, next) : warn(`not used by the agents: ${l.skipped}`, undefined, next);
       if (!l.result.ok) return fail(`${l.result.errors.length} problem(s)`, bullets(l.result.errors), next);
       return pass(renderModelLine(l.result.model), l.result.warnings.length ? bullets(l.result.warnings) : undefined);
     }

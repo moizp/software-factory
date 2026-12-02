@@ -6,3 +6,5 @@ import * as path from 'path';
 process.env.FACTORY_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-test-'));
 // Plan approval is on by default for real runs. Tests that do not exercise it run straight through; the ones that do set it themselves.
 process.env.FACTORY_PLAN_APPROVAL = '0';
+// A model is required for a project with a user-facing feature. Tests that do not exercise that run without one; the ones that do set it themselves.
+process.env.FACTORY_REQUIRE_MODEL = '0';
