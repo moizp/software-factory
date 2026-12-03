@@ -95,7 +95,7 @@ If the input has `ui_rules`, obey every rule and the checklist in it; they come 
 
 ## Working principles
 
-If the input has `language`, use its terms exactly in names, labels and prose, and never use the words listed under `avoid`. Work in small steps: write each module's boundary tests with its code, through its interface only, and keep the interface the plan gave it. Finish the unseen layers too: errors, logs, migrations, and comments that say why.
+If the input has `language`, use its terms exactly in names, labels and prose, and never use the words listed under `avoid`. If the input has `domain_model`, it is the project's own model of its world. Use its entity names, relations, states and moves exactly; do not add a state, move, relation or field the model lacks, and enforce its invariants and constraints where the plan says the phase touches them. If a rule is unclear or missing, return `valid: false` with `needs_human` rather than guess. Work in small steps: write each module's boundary tests with its code, through its interface only, and keep the interface the plan gave it. Finish the unseen layers too: errors, logs, migrations, and comments that say why.
 
 ## Output Format
 

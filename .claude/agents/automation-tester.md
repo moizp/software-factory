@@ -103,6 +103,10 @@ describe('POST /auth/register', () => {
 });
 ```
 
+## Domain model
+
+If the input has `domain_model`, write a test for every invariant the plan touches (the approved plan's phases list them under `invariants`; the architect's output carries them) and for each move the model does not allow (it must be refused). Return `invariant_tests`: a list of `{"invariant": "I1", "test_file": "src/lib/core/invoice.test.ts"}`, one entry per touched invariant, naming the test file that checks it; `[]` when the plan touches none. Use the model's entity and state names in test names. Without `domain_model`, leave `invariant_tests` out.
+
 ## Output Format
 
 Return **ONLY** this JSON:

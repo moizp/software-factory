@@ -78,7 +78,7 @@ If the input has `mission`, it is the project's agreed direction: what we aim to
 
 ## Working principles
 
-If the input has `language`, use its terms exactly in names, labels and prose, and never use the words listed under `avoid`. Success metrics measure what users do or feel (the mission's signals), never our output (lines of code, tokens, pull requests, velocity). Add one sentence on the quality that cannot be counted (delight, clarity, care) and how a person would notice it. If the brief is ambiguous, ask with `needs_human` before writing requirements.
+If the input has `language`, use its terms exactly in names, labels and prose, and never use the words listed under `avoid`. If the input has `domain_model`, write requirements in its entities and states, and check each feature and acceptance criterion against its invariants and constraints: do not ask for something they forbid, and when a feature needs something the model does not say (a new thing to track, a rule nobody has stated), ask with `needs_human` instead of inventing it. Success metrics measure what users do or feel (the mission's signals), never our output (lines of code, tokens, pull requests, velocity). Add one sentence on the quality that cannot be counted (delight, clarity, care) and how a person would notice it. If the brief is ambiguous, ask with `needs_human` before writing requirements.
 
 ## Output Format
 

@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { languageFile, loadLanguage, stem, Term } from './language';
 import { lookFeelFile } from './lookfeel';
+import { hasTestFile } from './plan';
+import type { ImplementationPlan, ModelChange } from './plan';
 import { parsePage } from './wiki';
 
 /**
@@ -266,6 +268,63 @@ export function modelForAgents(m: Model): Record<string, unknown> {
 export function renderModelLine(m: Model): string {
   const n = (x: number, one: string, many = `${one}s`): string => `${x} ${x === 1 ? one : many}`;
   return [n(m.entities.length, 'entity', 'entities'), n(m.states.length, 'state machine'), n(m.invariants.length, 'invariant'), n(m.constraints.length, 'constraint'), n(m.events.length, 'event')].join(', ');
+}
+
+// ---- plans, tests and the reviewer ----------------------------------------------------------------------------------
+
+export interface ModelTouch { entities: string[]; invariants: string[]; constraints: string[] }
+
+/** What the approved plan says it touches in the model, across all phases. */
+export function touchedByPlan(plan: ImplementationPlan): ModelTouch {
+  const all = (pick: (p: ImplementationPlan['phases'][number]) => string[] | undefined): string[] => [...new Set(plan.phases.flatMap(p => pick(p) ?? []))];
+  return { entities: all(p => p.entities), invariants: all(p => p.invariants), constraints: all(p => p.constraints) };
+}
+
+/**
+ * The automation tester must say which test covers each invariant the plan touches. Returns problems in words the agent
+ * can act on when asked again.
+ */
+export function invariantTestProblems(response: Record<string, unknown>, model: Model, touched: string[]): string[] {
+  const raw = response.invariant_tests;
+  if (!Array.isArray(raw)) {
+    return [`invariant_tests is missing. The project has a domain model: return invariant_tests, a list of {"invariant": "I1", "test_file": the test that checks it} for ${touched.length ? `each invariant the plan touches (${touched.join(', ')})` : 'the invariants the plan touches (it touches none: return [])'}`];
+  }
+  const known = new Set(model.invariants.map(i => i.id));
+  const problems: string[] = [];
+  const covered = new Set<string>();
+  raw.forEach((e, i) => {
+    const r = e && typeof e === 'object' ? e as Record<string, unknown> : null;
+    const id = typeof r?.invariant === 'string' ? r.invariant.trim().toUpperCase() : '';
+    const file = typeof r?.test_file === 'string' ? r.test_file.trim() : '';
+    if (!id || !known.has(id)) problems.push(`invariant_tests[${i}].invariant "${id || '?'}" is not an invariant of the model (${[...known].join(', ') || 'none'})`);
+    else if (!file || !hasTestFile([file])) problems.push(`invariant_tests[${i}] (${id}) needs "test_file": the path of a test file (a name ending .test.ts or .spec.ts, or a file under tests/ or __tests__/)`);
+    else covered.add(id);
+  });
+  const missing = touched.filter(id => !covered.has(id));
+  if (missing.length) problems.push(`no test is named for ${missing.join(', ')}: the plan touches ${missing.length === 1 ? 'this invariant' : 'these invariants'}, so each needs an entry in invariant_tests`);
+  return problems;
+}
+
+export interface ModelCheck {
+  touched: ModelTouch;
+  /** Invariants the plan touches that no valid invariant_tests entry names. */
+  invariants_without_test: string[];
+  /** What the plan asked a person to add to the model. */
+  model_changes: ModelChange[];
+}
+
+/** Computed by the orchestrator for the reviewer, as planCheck is: what the plan touches and which invariants have a test. */
+export function modelCheck(plan: ImplementationPlan, testerOutput: Record<string, unknown> | null | undefined): ModelCheck {
+  const touched = touchedByPlan(plan);
+  const named = new Set<string>();
+  const list = testerOutput?.invariant_tests;
+  if (Array.isArray(list)) {
+    for (const e of list) {
+      const r = e && typeof e === 'object' ? e as Record<string, unknown> : null;
+      if (typeof r?.invariant === 'string' && typeof r.test_file === 'string' && hasTestFile([r.test_file])) named.add(r.invariant.trim().toUpperCase());
+    }
+  }
+  return { touched, invariants_without_test: touched.invariants.filter(id => !named.has(id)), model_changes: plan.model_changes ?? [] };
 }
 
 // ---- whether a model is required -----------------------------------------------------------------------------------

@@ -60,8 +60,8 @@ The `## Model` section of `docs/wiki/glossary.md`, in the same page as `## Terms
 |---|---|---|
 | `npm run model:check`, `project.model` in `npm run verify` | the section parses, every entity is a term, relations and moves refer to things that exist | Built |
 | Setup (`docs/GETTING-STARTED.md`) | `/ontology` is a step after `/language`; required before a run when the project has a user-facing feature (`docs/ONTOLOGY.md`, O2) | Built |
-| Agents | the model is handed to the architect, builders, testers and reviewer | Not built (O3 in `docs/ONTOLOGY.md`) |
-| Plans | phases name the entities and invariants they touch | Not built (O3) |
-| Tests and review | a test per invariant a phase touches; the reviewer checks the diff against the model | Not built (O3) |
+| Agents | `domain_model` is handed to the product manager, architect, backend and frontend engineers, both testers and the reviewer | Built (O3 in `docs/ONTOLOGY.md`) |
+| Plans | phases name the `entities` and `invariants` they touch; what the model lacks goes under `model_changes` for a person | Built (O3) |
+| Tests and review | the tester names a test per invariant a phase touches (`invariant_tests`); the reviewer gets a `modelCheck` and reads the output against the model | Built (O3); the reading is prompt, not a check |
 | Code | names and states in generated code are compared with the model | Not built (O4) |
 | Changes | a change to the model is a reviewed change a person merges; drift is reported | Not built (O5) |

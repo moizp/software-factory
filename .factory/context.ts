@@ -10,12 +10,12 @@ import { estimateTokens } from './prompts';
 
 /** Stable, widely shared parts first; parts that change between calls last. */
 export const CONTEXT_ORDER = [
-  'brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'productManagerOutput', 'analyzerOutput', 'architectOutput', 'builderOutputs', 'testerOutput',
-  'allArtifacts', 'planCheck', 'languageCheck', 'humanAnswers'
+  'brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'domain_model', 'productManagerOutput', 'analyzerOutput', 'architectOutput', 'builderOutputs', 'testerOutput',
+  'allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'humanAnswers'
 ];
 
 /** Never shortened: the task itself, the mission, the character, the look and feel, the language, what a person decided, and the plan check. If these alone are too big the pack says so. */
-const PROTECTED = new Set(['brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'humanAnswers', 'planCheck', 'languageCheck']);
+const PROTECTED = new Set(['brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'domain_model', 'humanAnswers', 'planCheck', 'modelCheck', 'languageCheck']);
 
 interface Limits {
   /** Longest string kept, in characters. */
