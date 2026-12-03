@@ -107,6 +107,12 @@ export interface Report {
 }
 
 /** Every core file of the project at `root`, checked, except tests. Component files in the core are violations too. */
+/** The project's core source files (relative paths): the code the boundary and model checks read. Tests and components are left out. */
+export function coreFiles(root: string, b: Boundaries): string[] {
+  const matchers = b.core.map(globToRegExp);
+  return walk(root).filter(f => matchers.some(m => m.test(f)) && !TEST_FILE.test(f) && !ADAPTER_FILE.test(f) && CODE.test(f));
+}
+
 export function checkProject(root: string, b: Boundaries): Report {
   const matchers = b.core.map(globToRegExp);
   const files = walk(root).filter(f => matchers.some(m => m.test(f)) && !TEST_FILE.test(f));
