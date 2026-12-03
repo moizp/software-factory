@@ -188,6 +188,7 @@ describe('the project.layout verify row', () => {
     const [row] = await runChecks(ctx(dir), layoutRow);
     expect(row.status).toBe('warn');
     expect(row.extra).toContain('git_identity is not set');
+    expect(row.extra).not.toContain('browser_targets');
     expect(row.detail).toMatch(/11 UI rules \(factory\), 1 row\(s\) marked/);
   });
   it('passes once the owner has answered, and says when a config tries to lower a limit', async () => {
