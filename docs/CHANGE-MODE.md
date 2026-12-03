@@ -19,12 +19,20 @@ Each is its own small pull request, tests first.
 | Slice | What | Status |
 |---|---|---|
 | F6-1 | `.factory/change/worktree.ts`: a git worktree per run from the base branch; apply a patch only if it is plain text, lists only planned files and touches no protected path (read from the base branch's policy), all or nothing; commit as the project's `git_identity` with hooks off; the real diff against the base | Built |
-| F6-2 | A scrubbed environment for the builder (the allowlist above), and the sandbox command that confines it | Next |
-| F6-3 | A gate runner: in the worktree, run `check:all`, `boundaries:check`, `css:check`, `model:code-check` and the plan's `automated_checks`, each with a timeout, and report which failed and why | Next |
-| F6-4 | A builder with tools, confined as above, in the T1 loop: write a failing test, make it pass, run the gates after each step, stop at the plan phase's boundary, with an iteration cap that stops early when the same failure repeats (from `docs/archive/phase2-spike.patch`) | Needs F6-2 and F6-3 |
+| F6-2 | `.factory/change/sandbox.ts`: the builder's environment built from an allowlist (PATH, LANG and a few more, a temporary HOME, and only the model credential asked for; never a GitHub token, never `NODE_OPTIONS`), and `wrapCommand`, which runs a command in bubblewrap with only the worktree and HOME writable, the system directories read-only, a few files for DNS and TLS, a private `/tmp`, the environment cleared and set again, and the network left on for the model API. No sandbox means no builder: there is no unconfined fallback. `FACTORY_SANDBOX=external` is the operator saying the whole run is already in a disposable, isolated environment (an ephemeral cloud job, a Railway sandbox) | Built |
+| F6-3 | `.factory/change/gates.ts`: in the worktree, run the project's `check:all` (or each of its check scripts that exist), the factory checks passed in (`boundaries:check`, `model:code-check`) and the plan's `automated_checks`, each with a timeout, with only the environment it is given and an optional wrapper (the sandbox), and report which failed, how, and the last lines of output. A plan's check runs only if it is a plain `npm`, `npx` (a short list of tools) or `node --test` command: no shell syntax, no install that runs scripts. Nothing running is not a pass | Built |
+| F6-4 | A builder with tools, confined as above, in the T1 loop: write a failing test, make it pass, run the gates after each step, stop at the plan phase's boundary, with an iteration cap that stops early when the same failure repeats (from `docs/archive/phase2-spike.patch`) | Next |
 | F6-5 | The pipeline's change mode: read-only research agents that return `file:line` references, a plan, the build in a worktree, a pushed branch and a pull request with the real diff | Needs F6-4 |
 | F6-6 | The reviewer's input is the real diff, `model:code-check` runs on the worktree, and an end-to-end mock run | Needs F6-5 |
 
+## What the tests show
+
+- **F6-1** is tested with real git repositories: a patch that applies, one that does not, one that touches a protected path, a hook that would change the author.
+- **F6-2** is tested with the real sandbox where bubblewrap works: inside it a command can read and write its worktree (the change is on the real disk), cannot read a file outside it or `/etc/passwd`, cannot write outside the worktree and HOME or into `/usr`, sees none of the parent's tokens, and has a private `/tmp`. That answers the first and second of the four questions for the sandbox itself.
+- **F6-3** is tested on fixture projects whose scripts are small node programs: pass, fail with the reason, timeout, refused plan checks, only the given environment, a wrapper, and nothing-ran-is-not-a-pass.
+
 ## Not verified
 
-Nothing here has run with a real model. F6-1 is tested with real git repositories (a patch that applies, one that does not, one that touches a protected path, a hook that would change the author). Whether a sandboxed builder can be confined as described is what F6-4 must show.
+- Nothing here has run with a real model. Whether Claude Code's own tools (Read, Glob) behave inside the sandbox, and what a builder needs mounted to start (its binary, a model credential, a package cache), is what F6-4 must show.
+- The sandbox tests need bubblewrap and user namespaces. They ran where bubblewrap was installed (`apt-get install bubblewrap`); where it is missing or cannot start they are skipped with a note, so a CI runner that forbids user namespaces will not run them. Whether the GitHub-hosted runner does is not known.
+- The gates need a project's dependencies installed in the worktree; installing them (with scripts off) is part of F6-4, not here.
