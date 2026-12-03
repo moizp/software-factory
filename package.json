@@ -43,6 +43,8 @@
     "language:check": "ts-node .factory/language-cli.ts check",
     "model": "ts-node .factory/model-cli.ts",
     "model:check": "ts-node .factory/model-cli.ts check",
+    "model:code-check": "ts-node .factory/model-code-cli.ts",
+    "model:drift": "ts-node .factory/model-drift-cli.ts",
     "wiki": "ts-node .factory/wiki-cli.ts",
     "wiki:check": "ts-node .factory/wiki-cli.ts check",
     "character:check": "ts-node .factory/character-cli.ts check",

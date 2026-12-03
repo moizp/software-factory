@@ -8,6 +8,7 @@ Help the user decide the project's domain model, following `.claude/skills/ontol
 
 Current branch: !`git branch --show-current`
 
+0. **If the project already has code,** run `npm run model:code-check` and `npm run model:drift` first. What the code has that the model lacks (states, moves, events) and the reverse are the first questions to put to the user; do not change the model to match the code without asking, because the code may be the thing that is wrong.
 1. **Read what exists.** `docs/wiki/glossary.md` (its `## Terms` and `## Model`), `MISSION.md`, the product copy, and names in the code, schema and API. If the glossary has no usable terms, run `/language` first: every entity must be a term. If the mission does not exist, send the user to `/mission`.
 2. **Find the things by asking.** One question at a time, in the user's words: what are the main things the business keeps track of; which of them does a person create, change or finish; how do they connect (one or many); which things have a life with steps. Offer entities you found in the code or schema as suggestions and ask which are right. Never invent a business rule.
 3. **Entities.** For each: a term from the glossary (add it there first if it is missing), its key fields, and its relations as `<verb> one|many|zero or one <Entity>`.

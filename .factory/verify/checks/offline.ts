@@ -9,6 +9,8 @@ import { languageFile, loadLanguage } from '../../language';
 import { loadLookFeel, lookFeelFile } from '../../lookfeel';
 import { loadCharacter, characterFile } from '../../character';
 import { loadMission, missionFile } from '../../mission';
+import { coreFiles, parseBoundaries } from '../../boundaries';
+import { checkModelCode, renderCodeFindings } from '../../model-code';
 import { loadModel, modelFile, modelRequirement, renderModelLine } from '../../model';
 import { Policy, evaluatePolicy, parsePolicy } from '../../policy-engine';
 import { AGENT_NAMES, agentFilePath } from '../../pipeline';
@@ -132,6 +134,28 @@ export const offlineChecks: Check[] = [
       if ('skipped' in l) return need.required ? fail(`the model is not used: ${l.skipped}${because}`, undefined, next) : warn(`not used by the agents: ${l.skipped}`, undefined, next);
       if (!l.result.ok) return fail(`${l.result.errors.length} problem(s)`, bullets(l.result.errors), next);
       return pass(renderModelLine(l.result.model), l.result.warnings.length ? bullets(l.result.warnings) : undefined);
+    }
+  },
+  {
+    id: 'project.model-code',
+    tier: 'offline',
+    title: 'The core code agrees with the domain model (states, moves, events, names)',
+    run: ctx => {
+      const file = modelFile(ctx.projectDir);
+      const l = loadModel(file);
+      if (!l.found || 'skipped' in l || !l.result.ok) return skip('no current, usable domain model to compare the code with', 'Run `/ontology` (project.model shows why)');
+      let raw: Record<string, unknown> = {};
+      try { raw = JSON.parse(fs.readFileSync(path.join(ctx.projectDir, 'project.config.json'), 'utf-8')); } catch { /* defaults */ }
+      const b = parseBoundaries(raw.boundaries);
+      if (!b.ok) return skip(b.error);
+      const paths = coreFiles(ctx.projectDir, b.value);
+      if (paths.length === 0) return skip(`no files match ${b.value.core.join(', ')} yet`, 'Shared code goes in src/lib/core (plain TypeScript); the check starts once it exists');
+      const lang = loadLanguage(file);
+      const findings = checkModelCode(l.result.model, 'result' in lang && lang.result.ok ? lang.result.terms : [], paths.map(p => ({ path: p, text: fs.readFileSync(path.join(ctx.projectDir, p), 'utf-8') })));
+      const errors = findings.filter(f => f.severity === 'error');
+      const detail = renderCodeFindings(findings, paths.length);
+      if (errors.length) return fail(`${errors.length} thing(s) the code allows that the model does not`, detail, 'Decide it in the model (a pull request any developer may open) or remove it from the code (docs/ONTOLOGY.md, O4)');
+      return findings.length ? warn(`${findings.length} difference(s) to read`, detail, 'Read each: the code or the model is behind') : pass(detail);
     }
   },
   declaration('project.wiki', 'The wiki passes its checks', 'no docs/wiki: nothing is recorded for later sessions', 'Copy templates/project/docs/wiki to docs/wiki and fill the draft pages from the repository', ctx => {
