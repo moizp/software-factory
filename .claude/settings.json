@@ -2,6 +2,7 @@
   "model": "claude-sonnet-4-20250514",
   "context_window": 200000,
   "max_tokens": 16000,
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   
   "mcp_servers": {
     "github": {
