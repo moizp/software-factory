@@ -122,13 +122,13 @@ export function wrapCommand(sandbox: Sandbox, o: WrapOptions): Argv {
   if (path.resolve(o.worktree) === path.resolve(o.home) || path.resolve(o.home).startsWith(`${path.resolve(o.worktree)}${path.sep}`) || path.resolve(o.worktree).startsWith(`${path.resolve(o.home)}${path.sep}`)) {
     throw new Error('the worktree and HOME must be separate directories');
   }
-  const args = ['--die-with-parent', '--unshare-all', '--share-net', '--clearenv', '--ro-bind', '/usr', '/usr', ...rootBinds()];
+  const args = ['--die-with-parent', '--unshare-all', '--share-net', '--clearenv', '--ro-bind', '/usr', '/usr', ...rootBinds(), '--tmpfs', '/tmp'];
   for (const f of ETC_TRY) if (fs.existsSync(f)) args.push('--ro-bind', f, f);
   for (const d of o.readOnly ?? []) {
     if (!path.isAbsolute(d) || dangerous(d)) throw new Error(`"${d}" cannot be a read-only mount`);
     if (fs.existsSync(d)) args.push('--ro-bind', d, d);
   }
-  args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--bind', o.worktree, o.worktree, '--bind', o.home, o.home, '--chdir', o.worktree);
+  args.push('--proc', '/proc', '--dev', '/dev', '--bind', o.worktree, o.worktree, '--bind', o.home, o.home, '--chdir', o.worktree);
   for (const [k, v] of Object.entries(o.env)) args.push('--setenv', k, v);
   args.push('--', o.file, ...o.args);
   return { file: 'bwrap', args };
