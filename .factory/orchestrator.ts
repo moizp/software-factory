@@ -1056,7 +1056,7 @@ export class FactoryOrchestrator {
 
     switch (agent) {
       case 'product-manager':
-        return { brief: state.issueBrief, ...mission, ...language };
+        return { brief: state.issueBrief, ...mission, ...language, ...domain };
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':

@@ -165,8 +165,8 @@ describe('the orchestrator with a domain model', () => {
     const state = await run(invoker);
     expect(state.status).not.toBe('failed');
     const has = (a: string, k: string) => inputsOf(a).some(i => k in i);
-    for (const a of ['software-architect', 'backend-engineer', 'frontend-engineer', 'automation-tester', 'e2e-tester', 'reviewer']) expect([a, has(a, 'domain_model')]).toEqual([a, true]);
-    for (const a of ['product-manager', 'analyzer', 'infrastructure-engineer']) expect([a, has(a, 'domain_model')]).toEqual([a, false]);
+    for (const a of ['product-manager', 'software-architect', 'backend-engineer', 'frontend-engineer', 'automation-tester', 'e2e-tester', 'reviewer']) expect([a, has(a, 'domain_model')]).toEqual([a, true]);
+    for (const a of ['analyzer', 'infrastructure-engineer', 'customer-support']) expect([a, has(a, 'domain_model')]).toEqual([a, false]);
     const dm = inputsOf('backend-engineer')[0].domain_model as { entities: Array<{ entity: string }>; invariants: string[] };
     expect(dm.entities.map(e => e.entity)).toEqual(['Customer', 'Invoice', 'Line']);
     expect(dm.invariants[0]).toBe("I1: A sent Invoice's total never changes.");

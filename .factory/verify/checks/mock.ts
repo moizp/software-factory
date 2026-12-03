@@ -76,7 +76,7 @@ export const mockChecks: Check[] = [
       ['reviewer', 'stack', false], ['product-manager', 'stack', false],
       ['software-architect', 'domain_model', true], ['backend-engineer', 'domain_model', true], ['frontend-engineer', 'domain_model', true],
       ['automation-tester', 'domain_model', true], ['e2e-tester', 'domain_model', true], ['reviewer', 'domain_model', true], ['reviewer', 'modelCheck', true],
-      ['product-manager', 'domain_model', false], ['analyzer', 'domain_model', false], ['infrastructure-engineer', 'domain_model', false], ['customer-support', 'domain_model', false]
+      ['product-manager', 'domain_model', true], ['analyzer', 'domain_model', false], ['infrastructure-engineer', 'domain_model', false], ['customer-support', 'domain_model', false]
     ];
     for (const [agent, key, want] of expect) if (has(agent, key) !== want) problems.push(`${agent} ${want ? 'was not given' : 'was given'} "${key}"`);
     const fe = inputsOf('frontend-engineer')[0]?.stack as { frontend?: { framework?: string } } | undefined;
