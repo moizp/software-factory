@@ -17,7 +17,7 @@ const guard = require(GUARD) as {
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const compat = require(path.join(T, 'scripts', 'css-compat.cjs')) as {
   FEATURES: Array<{ id: string; caniuse: string; min: Record<string, number> }>;
-  check(root: string, o?: { targets?: Record<string, number> }): { violations: Array<{ kind: string; message: string; file?: string }> };
+  check(root: string, o?: { targets?: Record<string, number> | string }): { violations: Array<{ kind: string; message: string; file?: string }>; targets: unknown };
 };
 
 const tmp = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'layout-test-'));
