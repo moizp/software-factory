@@ -73,7 +73,7 @@ describe('the writer commands', () => {
   });
 
   it.each(NAMES)('%s only names npm scripts that exist', n => {
-    const used = [...read(n).matchAll(/npm run ([a-z]+(?::[a-z]+)*)/g)].map(m => m[1]);
+    const used = [...read(n).matchAll(/npm run ([a-z]+(?::[a-z-]+)*)/g)].map(m => m[1]);
     for (const script of used) expect(scripts[script]).toBeDefined();
   });
 

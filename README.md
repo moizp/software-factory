@@ -306,6 +306,7 @@ TODO.md              what is left, with decisions recorded
 | [docs/POLICY.md](docs/POLICY.md) | Merge policy |
 | [docs/PROJECT-BOARD.md](docs/PROJECT-BOARD.md) | Kanban template and WIP limits |
 | [docs/HYBRID-PIPELINE.md](docs/HYBRID-PIPELINE.md) | Writer and verifier plan, risk tiers, cost, rollout |
+| [docs/CHANGE-MODE.md](docs/CHANGE-MODE.md) | Change mode (F6, T1): the plan, the owner's decisions, the slices and what is built |
 | [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | The project's own domain model (entities, states, invariants) defined at setup, and the plan to finish it |
 | [docs/CLOUD-RUNNERS.md](docs/CLOUD-RUNNERS.md) | Cloud lanes: routing, Oracle runner, Buddy, sweep, Railway sandbox option, free-tier facts and unknowns, and how each project reviews its options |
 | [docs/MONOREPO.md](docs/MONOREPO.md) | Monorepo layout and splitting into repos |

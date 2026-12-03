@@ -63,5 +63,5 @@ The `## Model` section of `docs/wiki/glossary.md`, in the same page as `## Terms
 | Agents | `domain_model` is handed to the product manager, architect, backend and frontend engineers, both testers and the reviewer | Built (O3 in `docs/ONTOLOGY.md`) |
 | Plans | phases name the `entities` and `invariants` they touch; what the model lacks goes under `model_changes` for a person | Built (O3) |
 | Tests and review | the tester names a test per invariant a phase touches (`invariant_tests`); the reviewer gets a `modelCheck` and reads the output against the model | Built (O3); the reading is prompt, not a check |
-| Code | names and states in generated code are compared with the model | Not built (O4) |
-| Changes | a change to the model is a reviewed change a person merges; drift is reported | Not built (O5) |
+| Code | states, moves, events, avoided words and key fields in the core code are compared with the model (`npm run model:code-check`, `project.model-code`); a state or move the model lacks is an error | Built (O4); tested on fixtures, not yet run on a project's real code |
+| Changes | `docs/wiki/glossary.md` is a protected path, so a person merges every change to the model; a weekly job (`.github/workflows/model-drift.yml`, `npm run model:drift`) opens one issue while the model is stale or the code differs | Built (O5) |

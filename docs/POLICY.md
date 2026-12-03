@@ -73,4 +73,6 @@ Open a PR. It always needs a human because `.factory/**` is protected, and it on
 
 ## Generated apps
 
+A project with a domain model adds `docs/wiki/glossary.md` to `protected_paths` (this repo's policy does), because the model lives in that page and the "docs only" rule would otherwise let agents merge a change to it (`docs/ONTOLOGY.md`).
+
 The same file format works in app repos. Adjust `protected_paths` to what matters there (deploy scripts, migrations, auth, `.github/**`) and keep production promotion manual (see `.claude/skills/release-process.md`).

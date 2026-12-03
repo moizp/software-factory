@@ -12,7 +12,8 @@
     "CONTRIBUTING.md",
     "MISSION.md",
     "CHARACTER.md",
-    "LOOKFEEL.md"
+    "LOOKFEEL.md",
+    "docs/wiki/glossary.md"
   ],
   "force_manual_labels": ["needs-human"],
   "rules": [
