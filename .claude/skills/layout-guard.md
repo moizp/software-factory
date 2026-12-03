@@ -32,7 +32,7 @@ A book reader's control bar `[<] 5 / 105 [>]` had 2 px between the counter and t
 
 ## Compatibility
 
-`npm run compat:check` (in `check:all`) reads `browser_targets` in `project.config.json` (`{"chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15}`; the owner sets them, nothing is assumed). It flags a feature the targets lack (container queries and units, `:has()`, `dvh`, `@layer`, `:focus-visible`, `text-balance`, subgrid, logical properties, `oklch()`, flex `gap`) and Tailwind 4 below Chrome 111, Safari 16.4 or Firefox 128 (Tailwind 3.4 is the way out). Allowed only with a fallback in the same file:
+`npm run compat:check` (in `check:all`) reads `browser_targets` in `project.config.json`: `"latest"` (the default, set at project setup: any feature the latest browsers have is fine and nothing is flagged) or the oldest versions the project must support (`{"chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15}`). It flags a feature the targets lack (container queries and units, `:has()`, `dvh`, `@layer`, `:focus-visible`, `text-balance`, subgrid, logical properties, `oklch()`, flex `gap`) and Tailwind 4 below Chrome 111, Safari 16.4 or Firefox 128 (Tailwind 3.4 is the way out). Allowed only with a fallback in the same file:
 
 `/* compat-fallback: container-queries | flex-wrap: wrap | src/lib/Bar.compat.test.ts */`
 
@@ -61,6 +61,6 @@ The reviewer reads the diff for R1 to R7, the guard result, the proof, and for a
 
 - Only Chromium ran. Safari and Firefox (and the Safari 15 and iPhone SE cases) were not run: the browsers are not installed here.
 - The ring is measured from computed `outline` and `box-shadow` after a keyboard focus, not from pixels.
-- Not written down by the owner, so assumed or left to configure: the minimum for "own horizontal padding" (4 px each side here), the colour themes and how they switch (`light`/`dark`, `data-theme`), the browser targets (not guessed: `compat:check` fails until set), and worst-case content. The git identity is set: `moizp` / `amoizp@yahoo.com` (`git_identity` in `project.config.json`, read from `main`, so it applies to pull requests after this one merges) (the guard cannot discover it; builders mark it).
+- Decided by the owner (3 December 2026): browser targets are the latest browsers by default, and a project sets older ones at setup; the colour themes are `light` and `dark`, switched by `data-theme` and `prefers-color-scheme`; a counter or label between bordered controls has literal padding of at least 4 px on each side. Still the project's to say: the worst-case content for each page (the guard cannot discover it; builders mark it). The git identity is set: `moizp` / `amoizp@yahoo.com` (`git_identity` in `project.config.json`, read from `main`).
 - Tailwind 4's baseline (Chrome 111, Safari 16.4, Firefox 128) is from its documentation, not tested here. `aspect-ratio`, `color-mix()` and `@property` are not in the compat table (no verified data).
 - The template CI step (`playwright install`, `layout:guard`) has not run on GitHub. The proof is checked as text, not re-run by the gate. A force-push cannot be seen in a diff: branch protection is the control. The hook check matches known patterns only.

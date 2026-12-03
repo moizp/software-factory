@@ -101,8 +101,15 @@ describe('compatibility gate', () => {
   };
   const kinds = (d: string) => compat.check(d).violations.map(v => v.kind);
 
-  it('does not guess the targets: no browser_targets is a problem to ask the owner about', () => {
-    expect(kinds(project({}, {}))).toEqual(['targets-missing']);
+  it('defaults to the latest browsers: nothing is flagged without browser_targets, or with "latest"', () => {
+    const css = { 'src/a.svelte': '<div class="@container"><p class="has-[a]:flex text-balance"></p></div>' };
+    expect(kinds(project({}, css))).toEqual([]);
+    expect(kinds(project({ browser_targets: 'latest' }, css))).toEqual([]);
+    expect(compat.check(project({}, {})).targets).toBe('latest');
+  });
+  it('a browser_targets that is neither "latest" nor a list of browsers is a problem', () => {
+    expect(kinds(project({ browser_targets: 'old' }, {}))).toEqual(['targets-invalid']);
+    expect(kinds(project({ browser_targets: [] }, {}))).toEqual(['targets-invalid']);
   });
   it('flags container queries for Safari 15 and names what is needed', () => {
     const d = project({ browser_targets: { safari: 15 } }, { 'src/a.svelte': '<div class="@container"><p class="@sm:flex"></p></div>' });

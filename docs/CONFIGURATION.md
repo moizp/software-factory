@@ -230,14 +230,16 @@ This repo forbids attribution in commits and pull requests (`.claude/CLAUDE.md`)
 
 ### Browser targets, identity and the layout guard
 
-Set by the owner; nothing is assumed. `npm run compat:check` fails without `browser_targets`, and the identity gate checks nothing without `git_identity` (or `FACTORY_GIT_IDENTITY="Name <email>"`).
+`browser_targets` is `"latest"` unless the project sets older ones at setup: `"latest"` means any feature the latest browsers have is fine and `npm run compat:check` flags nothing; a list of oldest versions makes it flag a feature those browsers lack (and Tailwind 4 below Chrome 111, Safari 16.4 or Firefox 128). The identity gate checks nothing without `git_identity` (or `FACTORY_GIT_IDENTITY="Name <email>"`), which the owner sets.
 
 ```json
 {
-  "browser_targets": { "chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15 },
+  "browser_targets": "latest",
   "git_identity": { "name": "Your Name", "email": "you@example.com" }
 }
 ```
+
+To support older browsers, replace `"latest"` with the oldest versions: `{ "chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15 }`.
 
 `layout-guard.config.json` in the app (optional) adds `pages`, `widths`, `themes`, `textSizes`, `themeAttribute`, `readySelector`, and may raise `limits` (`controlGap` 6, `labelGap` 8, `labelPadding` 4, `touch` 44). A lower limit or a dropped width, theme or text size is ignored and reported. See `.claude/skills/layout-guard.md`.
 

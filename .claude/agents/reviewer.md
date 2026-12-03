@@ -29,7 +29,7 @@ For any change to the interface, read the diff against the rules in `ui_rules` a
 
 - The change must carry the guard's result (`npm run layout:guard`) and the existing fit and no-scroll tests, all passing. A layout fix must also carry a "Layout proof": the guard FAILS on the old code and PASSES on the fix. No passing proof, `valid: false`.
 - Reject a "fix" that raises or lowers a limit, drops a width, theme or text size, skips or unmarks a row (`data-layout-row`, `data-guard-worst`), removes the focus ring, weakens or skips a test, or adds a retry or a fixed sleep. You cannot run commands: say which of these you could not verify.
-- Reject CSS that needs a newer browser than `browser_targets` with no fallback and no test that names it. Prefer a Tailwind utility to a custom rule.
+- Reject CSS that needs a newer browser than `browser_targets` (default: the latest browsers) with no fallback and no test that names it. Prefer a Tailwind utility to a custom rule.
 - Require the commit author and committer to be the identity the owner specified, no scratch or log files in the change, no hook that changes the author, and no force-push.
 
 ## Validation Checklist

@@ -187,7 +187,6 @@ describe('the project.layout verify row', () => {
     const dir = withScripts();
     const [row] = await runChecks(ctx(dir), layoutRow);
     expect(row.status).toBe('warn');
-    expect(row.extra).toContain('browser_targets is not set');
     expect(row.extra).toContain('git_identity is not set');
     expect(row.detail).toMatch(/11 UI rules \(factory\), 1 row\(s\) marked/);
   });
