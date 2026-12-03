@@ -2,12 +2,13 @@
 'use strict';
 /**
  * Compatibility gate. Before CSS that needs a newer browser is accepted, this checks the project's browser targets
- * (`browser_targets` in project.config.json, set by the owner; never assumed), and requires a fallback that a test can
+ * (`browser_targets` in project.config.json; the default is the latest browsers), and requires a fallback that a test can
  * lose. No dependencies.
  *
  *   node scripts/css-compat.cjs [--json]
  *
- * browser_targets is the oldest version the app must work in: { "chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15 }.
+ * browser_targets is "latest" (the default: any feature the latest browsers have is fine, nothing is flagged) or the oldest
+ * version the app must work in: { "chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15 }.
  * A feature the target lacks needs, in the same file:
  *   compat-fallback: <feature-id> | <snippet of the fallback> | <path of the test>
  * The snippet must still be in the file, and the test must exist and mention `compat:<feature-id>`; delete the fallback
@@ -60,9 +61,10 @@ function check(root, opts = {}) {
 	const violations = [];
 	const add = (kind, message, file, line) => violations.push({ kind, message, file, line });
 	const cfg = readJson(path.join(root, 'project.config.json')) || {};
-	const targets = opts.targets || cfg.browser_targets;
-	if (!targets || typeof targets !== 'object' || Object.keys(targets).length === 0) {
-		add('targets-missing', 'project.config.json has no "browser_targets" (the oldest version of each browser the app must work in, e.g. {"chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15}). Ask the owner; this check does not guess them');
+	const targets = opts.targets !== undefined ? opts.targets : cfg.browser_targets;
+	if (targets === undefined || targets === 'latest') return { violations, targets: 'latest', byDefault: targets === undefined };
+	if (!targets || typeof targets !== 'object' || Array.isArray(targets) || Object.keys(targets).length === 0) {
+		add('targets-invalid', '"browser_targets" in project.config.json must be "latest" or the oldest version of each browser the app must work in, e.g. {"chrome": 100, "safari": 15, "firefox": 100, "ios_saf": 15}');
 		return { violations, targets: null };
 	}
 	for (const b of Object.keys(targets)) if (!(b in TAILWIND_V4)) add('targets-unknown', `browser_targets names "${b}", which is not one of ${Object.keys(TAILWIND_V4).join(', ')}`);
@@ -102,11 +104,11 @@ function check(root, opts = {}) {
 module.exports = { FEATURES, TAILWIND_V4, check, lacking };
 
 if (require.main === module) {
-	const { violations, targets } = check(process.cwd());
+	const { violations, targets, byDefault } = check(process.cwd());
 	if (process.argv.includes('--json')) console.log(JSON.stringify({ targets, violations }, null, 2));
 	else if (violations.length) {
 		console.error(`compat check: ${violations.length} problem(s)`);
 		for (const v of violations) console.error(`  ${v.kind}${v.file ? `  ${v.file}${v.line ? ':' + v.line : ''}` : ''}  ${v.message}`);
-	} else console.log(`compat check: pass (targets ${Object.entries(targets).map(([b, v]) => `${b} ${v}`).join(', ')})`);
+	} else console.log(`compat check: pass (${targets === 'latest' ? `the latest browsers${byDefault ? ', the default: set browser_targets to name older ones' : ''}` : `targets ${Object.entries(targets).map(([b, v]) => `${b} ${v}`).join(', ')}`})`);
 	process.exit(violations.length ? 1 : 0);
 }

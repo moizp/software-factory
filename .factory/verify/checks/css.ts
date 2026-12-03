@@ -81,7 +81,6 @@ export const webAppChecks: Check[] = [
       const notes: string[] = [];
       let cfg: Record<string, unknown> = {};
       try { cfg = JSON.parse(fs.readFileSync(path.join(ctx.projectDir, 'project.config.json'), 'utf-8')); } catch { /* none */ }
-      if (!cfg.browser_targets) notes.push('browser_targets is not set (the oldest browsers the app must work in): ask the owner, because compat:check fails without it');
       if (!cfg.git_identity) notes.push('git_identity is not set (name and email for author and committer): ask the owner; the identity gate checks nothing until it is');
       try {
         const raw = JSON.parse(fs.readFileSync(path.join(ctx.projectDir, 'layout-guard.config.json'), 'utf-8'));

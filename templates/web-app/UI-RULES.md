@@ -6,7 +6,7 @@ Standing rules for every web interface built here. They come from real defects (
 
 - R1: Keep at least 6 px between neighbouring controls, because a 5 px focus ring would touch the next one otherwise. (`gap-2` is 8 px.)
 - R2: Keep at least 8 px between a label or counter and a bordered control. (`gap-2`.)
-- R3: A counter or label between two bordered controls gets its own horizontal padding. (`px-2`.)
+- R3: A counter or label between two bordered controls gets its own horizontal padding of at least 4 px on each side. (`px-2` is 8 px; `px-1` is the 4 px floor.)
 - R4: Anything whose width follows its content (digits, labels) gets a reserved minimum width. (`min-w-[12ch] tabular-nums text-center`: the longest content's characters plus one.)
 - R5: The focus ring stays, and it must not cover a neighbour. Never remove it to make room; add space.
 - R6: Touch targets are at least 44 px. (`size-11`, or `min-h-11 min-w-11`.)
@@ -21,6 +21,6 @@ Standing rules for every web interface built here. They come from real defects (
 1. Put `data-layout-row="name"` on each row of controls, and `data-guard-worst="text"` on anything whose content varies (the longest it can be).
 2. Run `npm run layout:guard` and the existing fit tests; both must pass. Never raise a limit, drop a width, theme or text size, skip a row, or add a retry or a fixed sleep to make them pass.
 3. For a layout fix, run `npm run layout:prove -- --base origin/main`: the guard must fail on the old code and pass on the fix. Paste its result under "Layout proof" in the pull request.
-4. Check `browser_targets` in `project.config.json` before using a newer CSS feature (`npm run compat:check`).
+4. Check `browser_targets` in `project.config.json` (default `"latest"`: the latest browsers) before using a newer CSS feature (`npm run compat:check`).
 5. Commit as the identity `project.config.json` names (`git_identity`), keep scratch and log files out of the repository, never force-push, and never accept a hook that changes the author.
 6. Verify claims (quotes, sizes, counts) against the primary source, not an agent's report. Run long test runs from a script file, and never `pkill -f` a pattern that appears in your own command line.
