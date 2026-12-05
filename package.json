@@ -24,6 +24,7 @@
     "factory:retry": "ts-node .factory/cli.ts retry",
     "factory:replay": "ts-node .factory/cli.ts replay",
     "factory:answer": "ts-node .factory/cli.ts answer",
+    "factory:change": "ts-node .factory/change-cli.ts",
     "orchestrator:run": "ts-node .factory/run-workflow.ts",
     "test": "jest",
     "test:watch": "jest --watch",

@@ -42,7 +42,7 @@ function readAgentMarkdown(agentName: string): AgentMarkdown {
   };
 }
 
-function extractJsonFromResponse(response: string): Record<string, unknown> {
+export function extractJsonFromResponse(response: string): Record<string, unknown> {
   if (!response || response.trim().length === 0) {
     throw new Error('Empty response from agent');
   }

@@ -200,12 +200,14 @@ export interface ClaudeBuilderOptions {
   maxBudgetUsd?: number;
   timeoutMs?: number;
   claude?: string;
+  /** Default: the builder's file tools. Research and planning pass read-only ones. */
+  tools?: string[];
 }
 
 /** Runs `claude` with the builder's tools inside the sandbox; resolves with its text and measured usage. */
 export function claudeBuilder(o: ClaudeBuilderOptions): (prompt: string) => Promise<CliResult> {
   return (prompt: string) => {
-    const argv = wrapCommand(o.sandbox, { worktree: o.worktree, home: o.home, env: o.env, readOnly: o.readOnly, file: o.claude ?? 'claude', args: buildBuilderArgs(o.maxBudgetUsd ?? 0.5) });
+    const argv = wrapCommand(o.sandbox, { worktree: o.worktree, home: o.home, env: o.env, readOnly: o.readOnly, file: o.claude ?? 'claude', args: buildBuilderArgs(o.maxBudgetUsd ?? 0.5, o.tools) });
     const timeout = o.timeoutMs ?? 10 * 60_000;
     return new Promise<CliResult>((resolve, reject) => {
       const child = spawn(argv.file, argv.args, { cwd: o.worktree, env: o.sandbox.mode === 'bwrap' ? { PATH: o.env.PATH ?? '' } : o.env, stdio: ['pipe', 'pipe', 'pipe'] });
