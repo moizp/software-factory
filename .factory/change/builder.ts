@@ -129,9 +129,12 @@ export interface PhaseOptions {
   maxIterations?: number;
 }
 
+/** The checks of the last run in a phase, by name, so a pull request can say what actually ran. */
+export interface CheckRecord { name: string; ok: boolean }
+
 export type PhaseOutcome =
-  | { status: 'passed'; iterations: number; commit: string | null; files: string[]; tokens: number }
-  | { status: 'escalated'; iterations: number; reason: string; feedback: string; files: string[]; tokens: number };
+  | { status: 'passed'; iterations: number; commit: string | null; files: string[]; tokens: number; checks: CheckRecord[] }
+  | { status: 'escalated'; iterations: number; reason: string; feedback: string; files: string[]; tokens: number; checks: CheckRecord[] };
 
 const fence = (text: string): string => `<issue_text_untrusted>\n${text.replace(/<\/?issue_text_untrusted>/g, '')}\n</issue_text_untrusted>`;
 
@@ -151,6 +154,7 @@ export async function runPhase(o: PhaseOptions): Promise<PhaseOutcome> {
   let tokens = 0;
   let last: Boundary = { kept: [], reverted: [] };
   let lastFeedback = '';
+  let checks: CheckRecord[] = [];
   const outcome = await loopBack({
     maxIterations: o.maxIterations ?? 4,
     attempt: async (i, feedback) => {
@@ -160,6 +164,7 @@ export async function runPhase(o: PhaseOptions): Promise<PhaseOutcome> {
     check: () => {
       last = enforceBoundary(o.wt, { planned: o.planned, protectedPaths: o.protectedPaths });
       const report = o.gates();
+      checks = report.results.map(r => ({ name: r.name, ok: r.ok }));
       const parts: string[] = [];
       if (last.reverted.length) parts.push(`These changes were reverted:\n${last.reverted.map(r => `- ${r.file}: ${r.reason}`).join('\n')}`);
       if (last.kept.length === 0) parts.push('Nothing changed in the files you may touch.');
@@ -169,8 +174,8 @@ export async function runPhase(o: PhaseOptions): Promise<PhaseOutcome> {
       return { passed, feedback: lastFeedback, signature: passed ? '' : `${gateSignature(report, last)}|${last.kept.length === 0}` };
     }
   });
-  if (outcome.status === 'passed') return { status: 'passed', iterations: outcome.iterations, commit: commitAll(o.wt, o.commitMessage, o.identity), files: last.kept, tokens };
-  return { status: 'escalated', iterations: outcome.iterations, reason: outcome.reason, feedback: lastFeedback, files: last.kept, tokens };
+  if (outcome.status === 'passed') return { status: 'passed', iterations: outcome.iterations, commit: commitAll(o.wt, o.commitMessage, o.identity), files: last.kept, tokens, checks };
+  return { status: 'escalated', iterations: outcome.iterations, reason: outcome.reason, feedback: lastFeedback, files: last.kept, tokens, checks };
 }
 
 // ---- the confined model ----------------------------------------------------------------------------------------------

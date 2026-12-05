@@ -9,6 +9,8 @@ export interface PROptions {
   body: string;
   branch: string;
   base?: string;
+  /** Open as a draft pull request. */
+  draft?: boolean;
 }
 
 export interface PRStatus {
@@ -37,7 +39,8 @@ export class GitHubAPI {
         title: options.title,
         body: options.body,
         head: options.branch,
-        base: options.base || 'main'
+        base: options.base || 'main',
+        ...(options.draft ? { draft: true } : {})
       });
 
       const prNumber = response.data.number;
