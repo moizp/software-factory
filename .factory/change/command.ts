@@ -107,6 +107,8 @@ export interface BuildStepOptions {
   maxIterations?: number;
   /** Test seams for publishing; by default the real push and the GitHub API. */
   publish?: Partial<Pick<PublishOptions, 'push' | 'openPullRequest' | 'checkRules'>>;
+  /** Reviews the real diff before publishing (`reviewChange`); the full result is kept in `review.json`. Absent: not reviewed, and the pull request says nothing. */
+  review?: (input: { wt: RunWorktree; result: ChangeResult; title: string; body: string }) => Promise<{ note: string; full: unknown } | null>;
   onPhase?: ChangeRunOptions['onPhase'];
 }
 export type BuildStepResult =
@@ -142,7 +144,15 @@ export async function buildChange(o: BuildStepOptions): Promise<BuildStepResult>
 
   const title = `feat: ${plan.phases.length === 1 ? plan.phases[0].name.toLowerCase() : (issue ?? 'change').split('\n')[0].toLowerCase()}`.replace(/[.!?]+$/, '').slice(0, 72);
   const published = await publishChange({
-    wt, result, title, summary: (issue ?? '').split('\n')[0].slice(0, 300) || title, repo: o.repo, token: o.token, ...o.publish
+    wt, result, title, summary: (issue ?? '').split('\n')[0].slice(0, 300) || title, repo: o.repo, token: o.token, ...o.publish,
+    ...(o.review ? {
+      review: async ({ title: t, body }) => {
+        const r = await o.review!({ wt, result, title: t, body });
+        if (!r) return null;
+        write(o.storeDir, 'review.json', json(r.full));
+        return r.note;
+      }
+    } : {})
   });
   write(o.storeDir, 'publish.json', json(published));
   return published.ok ? { status: 'published', result, published } : { status: 'not-published', result, problem: published };

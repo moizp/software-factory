@@ -49,6 +49,8 @@ export interface PublishOptions {
   openPullRequest?: OpenPullRequest;
   /** Checks the pull request text and the commits with the gate CI runs. Default: `.factory/gate/cli.ts`. */
   checkRules?: (input: { wt: RunWorktree; title: string; body: string; branch: string }) => RulesReport;
+  /** Reviews the real diff before anything is pushed and returns the note for the pull request (null: nothing to say). Its failure is noted, never fatal. */
+  review?: (input: { title: string; body: string }) => Promise<string | null>;
   /** Push and pull request token. Read from the environment by the caller, never passed to a builder. */
   token?: string;
 }
@@ -67,7 +69,7 @@ const lines = (diff: string): { added: number; removed: number } => {
 };
 
 /** The pull request text. Every number in it comes from the run, not from the builder's own words. */
-export function renderPullRequestBody(o: { summary: string; result: ChangeResult }): string {
+export function renderPullRequestBody(o: { summary: string; result: ChangeResult; review?: string }): string {
   const { result } = o;
   const { added, removed } = lines(result.diff);
   const phases = result.phases.map(p => {
@@ -87,6 +89,7 @@ export function renderPullRequestBody(o: { summary: string; result: ChangeResult
     ...phases,
     '',
     ...(manual.length ? ['## For a person to check', ...manual.map(m => `- ${m}`), ''] : []),
+    ...(o.review ? ['## Review', o.review.trim(), ''] : []),
     '## Rollback',
     'Revert the merge commit. The change is on its own branch and nothing else depends on it.'
   ].join('\n');
@@ -139,7 +142,12 @@ export async function publishChange(o: PublishOptions): Promise<PublishResult> {
   const branch = o.remoteBranch ?? `feature/${branchSlug(o.title)}`;
   if (!BRANCH.test(branch)) return { ok: false, stage: 'refused', reason: `"${branch}" is not a branch name this factory pushes (feature/, fix/, enhancement/ or chore/ and lower-case words)` };
 
-  const body = renderPullRequestBody({ summary: o.summary, result });
+  let body = renderPullRequestBody({ summary: o.summary, result });
+  if (o.review) {
+    let note: string | null;
+    try { note = await o.review({ title: o.title, body }); } catch (e) { note = `The review before publishing could not run: ${failure(e)}. CI's review decides.`; }
+    if (note) body = renderPullRequestBody({ summary: o.summary, result, review: note });
+  }
   const rules = (o.checkRules ?? gateRules)({ wt: o.wt, title: o.title, body, branch });
   if (!rules.ok) return { ok: false, stage: 'rules', reason: `the pull request breaks the rules CI checks; nothing was pushed:\n${rules.output}` };
 
