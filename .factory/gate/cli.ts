@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { execFileSync } from 'child_process';
 import { loadPolicy, prInfoFromGit } from '../policy-engine';
 import { parseIdentity } from './layout';
+import { stripPlatformFooter } from './platform-footer';
 import { lintPr, renderSummary } from './pr-lint';
 
 // Usage: gate-cli --base <ref> --head <ref> --branch <name> --title <text> --body-file <path> [--strict]
@@ -46,7 +47,7 @@ const commitIdentities = git('log', '--format=%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x00
 
 const report = lintPr({
   title,
-  body: fs.readFileSync(bodyFile, 'utf-8'),
+  body: stripPlatformFooter(fs.readFileSync(bodyFile, 'utf-8')),
   commits,
   files: info.files,
   changedLines: info.changedLines,
