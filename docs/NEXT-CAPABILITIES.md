@@ -113,7 +113,7 @@ Sizes are relative (S, M, L), not time. "Done when" is the check that it works, 
 
 | ID | What | Depends | Size | Done when |
 |---|---|---|---|---|
-| F6 | Change mode (ideas C1 to C3; plan, decisions and slices in `docs/CHANGE-MODE.md`; F6-1 to F6-3, the worktree and patch rules, the sandbox and the gate runner, are built): read-only research agents that return `file:line` references, a tested worktree script, an artifacts folder per issue, builders that output a patch applied in a worktree and committed, tests run in CI on the result | R3 | L | A feedback fix changes existing code in a worktree, CI runs its tests, the reviewer's input is the real diff and not a list of file descriptions, and review and merge follow the loop |
+| F6 | Change mode (ideas C1 to C3; plan, decisions and slices in `docs/CHANGE-MODE.md`; F6-1 to F6-5, the worktree and patch rules, the sandbox, the gate runner, the builder loop, the plan run, publishing and the `factory change` command, are built): read-only research agents that return `file:line` references, a tested worktree script, an artifacts folder per issue, builders that output a patch applied in a worktree and committed, tests run in CI on the result | R3 | L | A feedback fix changes existing code in a worktree, CI runs its tests, the reviewer's input is the real diff and not a list of file descriptions, and review and merge follow the loop |
 
 ### M5. Release and learn
 
