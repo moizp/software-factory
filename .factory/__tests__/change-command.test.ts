@@ -105,6 +105,14 @@ describe('approve and build', () => {
     for (const f of ['approval.json', 'result.json', 'publish.json']) expect(fs.existsSync(path.join(r.paths.storeDir, f))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(r.paths.storeDir, 'result.json'), 'utf-8')).status).toBe('complete');
   });
+  it('reviews the real diff before publishing, keeps the full review and puts the note in the pull request', async () => {
+    const { d, r, base } = await planned();
+    approveChange({ repoDir: d, storeDir: r.paths.storeDir });
+    const { pr, opts } = base({ review: async ({ result }: { result: { diff: string } }) => ({ note: `Reviewed ${result.diff.length > 0 ? 'the real diff' : 'nothing'}: verdict approve.`, full: { verdict: 'approve' } }) });
+    expect((await buildChange(opts)).status).toBe('published');
+    expect(pr.calls[0].body).toContain('## Review\nReviewed the real diff: verdict approve.');
+    expect(JSON.parse(fs.readFileSync(path.join(r.paths.storeDir, 'review.json'), 'utf-8'))).toEqual({ verdict: 'approve' });
+  });
   it('passes the rules CI checks with the text it writes', async () => {
     const { d, bare, r, base } = await planned();
     approveChange({ repoDir: d, storeDir: r.paths.storeDir });

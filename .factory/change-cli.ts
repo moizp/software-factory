@@ -5,17 +5,23 @@ import * as os from 'os';
 import * as path from 'path';
 import { claudeBuilder, installDependencies } from './change/builder';
 import { approveChange, buildChange, planChange, runPaths } from './change/command';
+import { modelCodeGate } from './change/checks';
 import { RESEARCH_TOOLS } from './change/research';
+import { renderReviewNote, reviewChange } from './change/review';
 import { phaseGates } from './change/run';
 import { MODEL_CREDENTIALS, detectSandbox, scrubbedEnv, wrapCommand } from './change/sandbox';
 import { loadIdentity } from './change/worktree';
+import { loadPolicy } from './policy-engine';
+import { ApiRunner, CliRunner } from './review/runners';
+import { Runner } from './review/types';
 
 /**
  * `factory change`: change existing code for real, in three steps that a person directs (docs/CHANGE-MODE.md).
  *
  *   plan "<request>"   research (read only) and a plan, in a worktree          -> read the plan
  *   approve <id>       records the plan you read                               -> only that plan is built
- *   build <id>         builds it phase by phase and opens a draft pull request  -> review and merge it yourself
+ *   build <id>         builds it phase by phase (the project's checks and, with a domain model, model:code-check after each),
+ *                      reviews the real diff and opens a draft pull request  -> review and merge it yourself
  *   status <id>        what is on disk for the run
  *
  * Needs bubblewrap (or FACTORY_SANDBOX=external inside a disposable environment), CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY
@@ -82,7 +88,12 @@ async function main(): Promise<number> {
     const out = await buildChange({
       repoDir, storeDir: paths.storeDir, identity: loadIdentity(repoDir), repo: githubRepo(), token: process.env.GITHUB_TOKEN, maxTokens,
       build: async prompt => ({ usage: (await c.model()(prompt)).usage }),
-      gates: phaseGates({ worktree: tree.dir, env: c.gateEnv, wrap: c.wrap(c.gateEnv) }),
+      gates: phaseGates({ worktree: tree.dir, env: c.gateEnv, wrap: c.wrap(c.gateEnv) }, [modelCodeGate]),
+      review: async ({ wt, result, title, body }) => {
+        const runner: Runner | null = process.env.CLAUDE_CODE_OAUTH_TOKEN ? new CliRunner() : process.env.ANTHROPIC_API_KEY ? new ApiRunner(process.env.ANTHROPIC_API_KEY) : null;
+        const full = await reviewChange({ wt, result, title, body, policy: loadPolicy(wt.baseRef, repoDir), promptsDir: path.join(__dirname, '..', 'templates', 'ai-review', 'prompts'), runner });
+        return { note: renderReviewNote(full), full };
+      },
       install: wt => installDependencies({ worktree: wt.dir, env: c.gateEnv, wrap: c.wrap(c.gateEnv) }),
       onPhase: e => console.log(`phase ${e.index + 1}/${e.of} ${e.phase}${e.outcome ? `: ${e.outcome.status}` : ''}`)
     });

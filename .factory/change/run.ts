@@ -1,5 +1,6 @@
 import { ImplementationPlan, PlanPhase } from '../plan';
 import { BuilderReply, PhaseOutcome, runPhase } from './builder';
+import { InProcessCheck } from './checks';
 import { GateReport, runGates, RunOptions } from './gates';
 import { Identity, RunWorktree, diffAgainstBase } from './worktree';
 
@@ -106,7 +107,11 @@ export async function runChange(o: ChangeRunOptions): Promise<ChangeResult> {
   };
 }
 
-/** Gates for a phase: the project's own checks, the factory checks given, and this phase's `automated_checks`. */
-export function phaseGates(base: Omit<RunOptions, 'extra'>): (phase: PlanPhase) => GateReport {
-  return phase => runGates({ ...base, extra: phase.automated_checks });
+/** Gates for a phase: the project's own checks, the factory checks given, this phase's `automated_checks`, and the checks that run in this process (`modelCodeGate`). */
+export function phaseGates(base: Omit<RunOptions, 'extra'>, inProcess: InProcessCheck[] = []): (phase: PlanPhase) => GateReport {
+  return phase => {
+    const report = runGates({ ...base, extra: phase.automated_checks });
+    const more = inProcess.map(check => check(base.worktree)).filter((r): r is NonNullable<typeof r> => r !== null);
+    return { ok: report.ok && more.every(r => r.ok), results: [...report.results, ...more] };
+  };
 }
