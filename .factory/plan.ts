@@ -19,6 +19,8 @@ export interface PlanPhase {
   files: string[];
   automated_checks: string[];
   manual_checks: string[];
+  /** What a person can run, see or query once the phase is done: a command, a page, a query. Absent means the plan did not say, and the approver is told. */
+  try_it?: string;
   /** Screens a change to the interface is photographed on, before and after. Absent when the phase touches no interface. */
   visual_checks?: VisualCheck[];
   /** Entities of the project's domain model this phase touches, by name. Present when the project has a model. */
@@ -169,6 +171,7 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model
     if (automated.checks.length === 0) {
       return { ok: false, error: `${where} needs at least one command in automated_checks: a step small enough to test is a step with a test, and a manual check alone cannot show it is done` };
     }
+    if (p.try_it !== undefined && (!isString(p.try_it) || p.try_it.length > MAX_TEXT)) return { ok: false, error: `${where}.try_it must be a string of at most ${MAX_TEXT} characters: a command, a page or a query a person can use after the phase` };
     const visual = parseVisualChecks(p.visual_checks, `${where}.visual_checks`);
     if (!visual.ok) return { ok: false, error: visual.error };
     const touched = modelTouch(p, where, opts.model, modelChanges.changes);
@@ -180,6 +183,7 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model
       files: files.files,
       automated_checks: automated.checks,
       manual_checks: manual.checks,
+      ...(isString(p.try_it) && p.try_it.trim() ? { try_it: p.try_it.trim() } : {}),
       ...(visual.value.length ? { visual_checks: visual.value } : {}),
       ...touched.fields
     });
@@ -327,6 +331,28 @@ function parseFutures(raw: unknown): Result<'futures', Future[]> {
   return { ok: true, futures };
 }
 
+/** The layer a file belongs to by where it lives, or null when the path says nothing (shared code, config, docs). */
+export function layerOf(file: string): 'data' | 'api' | 'ui' | null {
+  const f = file.toLowerCase();
+  if (/(^|\/)(prisma|migrations?|schema|db|database|models?|seeds?)(\/|\.|$)|\.sql$/.test(f)) return 'data';
+  if (/\.(svelte|css|scss|vue|tsx|jsx)$|(^|\/)(components?|pages?|views?|styles?|ui)\//.test(f) || /\+page|\+layout/.test(f)) return 'ui';
+  if (/(^|\/)(api|routes?|server|controllers?|services?|handlers?|endpoints?)(\/|\.|$)/.test(f)) return 'api';
+  return null;
+}
+
+/**
+ * A plan cut by layer (all the data, then all the API, then all the screens) leaves nothing a person can use until the
+ * last phase. True when three or more phases each stay inside one layer and the plan covers at least two layers.
+ */
+export function isLayerByLayer(plan: ImplementationPlan): boolean {
+  if (plan.phases.length < 3) return false;
+  const layers = plan.phases.map(p => {
+    const found = new Set(p.files.filter(f => !hasTestFile([f])).map(layerOf));
+    return found.size === 1 && !found.has(null) ? [...found][0] : null;
+  });
+  return layers.every(l => l !== null) && new Set(layers).size >= 2;
+}
+
 const TEST_FILE = /(?:\.|_)(?:test|spec)\.[a-z]+$|(?:^|\/)(?:__tests__|tests?|spec)\//i;
 
 /** Whether a phase's files include a test, so the plan can say which steps have no test file planned. */
@@ -348,8 +374,10 @@ export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mis
     p.automated_checks.forEach(c => lines.push(`   - Automated: \`${c}\``));
     p.manual_checks.forEach(c => lines.push(`   - Manual: ${c}`));
     (p.visual_checks ?? []).forEach(v => lines.push(`   - Picture: ${v.path} at ${v.widths.join(', ')} px${v.state ? ` (${v.state})` : ''}, before and after`));
+    lines.push(p.try_it ? `   - Try it: ${p.try_it}` : '   - Nothing a person can run, see or query is named for the end of this step');
     if (!hasTestFile(p.files)) lines.push('   - No test file is planned in this step');
   });
+  if (isLayerByLayer(plan)) lines.push('Layer by layer: every phase stays inside one layer (data, API or screens), so nothing a person can use exists until the last one. Ask for phases that each end with something usable');
   lines.push(`Modules (${plan.modules.length}): ${plan.modules.map(m => `${m.name}${m.layer ? ` (${m.layer})` : ''} [${m.interface.join(', ')}]`).join('; ')}`);
   const core = plan.modules.filter(m => m.layer === 'core').length;
   const adapters = plan.modules.filter(m => m.layer === 'adapter').length;
