@@ -1,3 +1,4 @@
+import { AGENT_CONTRACTS, isAgentName } from './pipeline';
 import { estimateTokens } from './prompts';
 
 /**
@@ -13,6 +14,22 @@ export const CONTEXT_ORDER = [
   'brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'domain_model', 'productManagerOutput', 'analyzerOutput', 'architectOutput', 'builderOutputs', 'testerOutput',
   'allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'humanAnswers'
 ];
+
+/**
+ * Which source wins when the inputs disagree, said once in every agent's prompt (see `createAgentPrompt`). The later
+ * one wins, and for how things work today the code beats any description of it.
+ */
+export const PRECEDENCE = 'When your inputs disagree, the later source wins: the approved plan over the design, the design over the requirements, the requirements over the original request. For how the code works today, trust the code you are shown over any document that describes it.';
+
+/** Keeps only the inputs the agent's contract names (`inputs` in pipeline.ts), plus what a person decided for its phase. `dropped` lists the rest, which is a bug in whoever built the input. */
+export function restrictToInputs(agent: string, input: Record<string, unknown>): { kept: Record<string, unknown>; dropped: string[] } {
+  if (!isAgentName(agent)) return { kept: input, dropped: [] };
+  const allowed = new Set<string>([...AGENT_CONTRACTS[agent].inputs, 'humanAnswers']);
+  const kept: Record<string, unknown> = {};
+  const dropped: string[] = [];
+  for (const [k, v] of Object.entries(input)) (allowed.has(k) ? (kept[k] = v) : dropped.push(k));
+  return { kept, dropped };
+}
 
 /** Never shortened: the task itself, the mission, the character, the look and feel, the language, what a person decided, and the plan check. If these alone are too big the pack says so. */
 const PROTECTED = new Set(['brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'domain_model', 'humanAnswers', 'planCheck', 'modelCheck', 'languageCheck']);

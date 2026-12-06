@@ -94,7 +94,8 @@ describe('the prompt', () => {
   });
   it('cuts a huge problem down', () => {
     const p = createAgentPrompt(agent, { repair: { attempt: 1, problem: 'y'.repeat(9000) } });
-    expect(p.length).toBeLessThan(1500);
+    // the 9000 characters are cut to a few hundred; the rest is the fixed prompt, which grew by the precedence order
+    expect(p.length).toBeLessThan(2000);
   });
 });
 
