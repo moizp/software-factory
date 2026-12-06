@@ -184,7 +184,8 @@ export class FactoryOrchestrator {
           ...(state.lookfeel ? { lookfeel: state.lookfeel } : {}),
           ...(state.character ? { character: state.character } : {}),
           ...(state.uiRules ? { uiRules: true } : {}),
-          ...(state.model ? { model: state.model, touchedInvariants: this.touchedInvariants(state) } : {})
+          ...(state.model ? { model: state.model, touchedInvariants: this.touchedInvariants(state) } : {}),
+          ...(this.conceptIds(state) ? { conceptIds: this.conceptIds(state) } : {})
         });
       } catch (error) {
         validationError = error instanceof Error ? error.message : String(error);
@@ -456,7 +457,7 @@ export class FactoryOrchestrator {
     const exchange = newExchange(PLAN_PHASE, {
       intent: PLAN_INTENT,
       question: 'Approve this implementation plan, or say what should change? Answer "approve" to start the build.',
-      context: renderPlanSummary(plan.plan, 6000, state.mission),
+      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state)),
       urgency: 'medium',
       format: 'free_text'
     }, state.humanRequests);
@@ -472,9 +473,16 @@ export class FactoryOrchestrator {
     return `Plan check: ${renderDeviations(check.deviations)}`;
   }
 
-  /** What a plan is checked against: the mission and the domain model, when the project has them. */
-  private planOptions(state: WorkflowState): { mission?: NonNullable<WorkflowState['mission']>; model?: NonNullable<WorkflowState['model']> } {
-    return { ...(state.mission ? { mission: state.mission } : {}), ...(state.model ? { model: state.model } : {}) };
+  /** The behaviour ids (D1, D2 ...) of the design concept a person confirmed; undefined when the alignment stage did not run. */
+  private conceptIds(state: WorkflowState): string[] | undefined {
+    const concept = this.conceptOf(state);
+    return concept && concept.ok ? concept.concept.behaviours.map(b => b.id) : undefined;
+  }
+
+  /** What a plan is checked against: the mission, the domain model and the design concept, when the project has them. */
+  private planOptions(state: WorkflowState): { mission?: NonNullable<WorkflowState['mission']>; model?: NonNullable<WorkflowState['model']>; conceptIds?: string[] } {
+    const ids = this.conceptIds(state);
+    return { ...(state.mission ? { mission: state.mission } : {}), ...(state.model ? { model: state.model } : {}), ...(ids ? { conceptIds: ids } : {}) };
   }
 
   /** Invariant ids the architect's plan touches, for the automation tester's contract. */

@@ -21,6 +21,8 @@ export interface PlanPhase {
   manual_checks: string[];
   /** What a person can run, see or query once the phase is done: a command, a page, a query. Absent means the plan did not say, and the approver is told. */
   try_it?: string;
+  /** Ids (D1, D2 ...) of the design concept's behaviours this phase realizes. Present when the plan says; required somewhere when a concept exists. */
+  realizes?: string[];
   /** Screens a change to the interface is photographed on, before and after. Absent when the phase touches no interface. */
   visual_checks?: VisualCheck[];
   /** Entities of the project's domain model this phase touches, by name. Present when the project has a model. */
@@ -135,7 +137,7 @@ function checkList(raw: unknown, where: string): { ok: true; checks: string[] } 
 }
 
 /** Checks what the architect sent. A bad plan is described precisely so the agent can fix it when asked again. */
-export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model } = {}): Parsed {
+export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model; conceptIds?: string[] } = {}): Parsed {
   if (!isRecord(raw)) return { ok: false, error: 'implementation_plan must be an object with a "phases" list' };
   const phases = raw.phases;
   if (!Array.isArray(phases) || phases.length === 0) return { ok: false, error: 'implementation_plan.phases must list at least one phase' };
@@ -172,6 +174,16 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model
       return { ok: false, error: `${where} needs at least one command in automated_checks: a step small enough to test is a step with a test, and a manual check alone cannot show it is done` };
     }
     if (p.try_it !== undefined && (!isString(p.try_it) || p.try_it.length > MAX_TEXT)) return { ok: false, error: `${where}.try_it must be a string of at most ${MAX_TEXT} characters: a command, a page or a query a person can use after the phase` };
+    let realizes: string[] | undefined;
+    if (p.realizes !== undefined) {
+      if (!Array.isArray(p.realizes) || !p.realizes.every(isString)) return { ok: false, error: `${where}.realizes must be a list of the design concept's behaviour ids (D1, D2 ...)` };
+      realizes = [...new Set((p.realizes as string[]).map(s => s.trim()))];
+      if (opts.conceptIds) {
+        const known = new Set(opts.conceptIds);
+        const unknown = realizes.filter(id => !known.has(id));
+        if (unknown.length) return { ok: false, error: `${where}.realizes names ${unknown.join(', ')}, which ${unknown.length === 1 ? 'is' : 'are'} not in the design concept (${[...known].join(', ')})` };
+      }
+    }
     const visual = parseVisualChecks(p.visual_checks, `${where}.visual_checks`);
     if (!visual.ok) return { ok: false, error: visual.error };
     const touched = modelTouch(p, where, opts.model, modelChanges.changes);
@@ -184,9 +196,13 @@ export function parsePlan(raw: unknown, opts: { mission?: Mission; model?: Model
       automated_checks: automated.checks,
       manual_checks: manual.checks,
       ...(isString(p.try_it) && p.try_it.trim() ? { try_it: p.try_it.trim() } : {}),
+      ...(realizes && realizes.length ? { realizes } : {}),
       ...(visual.value.length ? { visual_checks: visual.value } : {}),
       ...touched.fields
     });
+  }
+  if (opts.conceptIds && opts.conceptIds.length > 0 && !out.some(ph => (ph.realizes ?? []).length > 0)) {
+    return { ok: false, error: `no phase says which of the design concept's behaviours it realizes (${opts.conceptIds.join(', ')}): give each phase \`realizes\`, a list of those ids; the plan is cut from the concept a person confirmed` };
   }
   const modules = parseModules(raw.modules);
   if (!modules.ok) return modules;
@@ -361,10 +377,11 @@ export function hasTestFile(files: string[]): boolean {
 }
 
 /** The plan as a person reads it: phases, files and checks. Cut at `maxChars` with a note, never mid-line. */
-export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mission?: Mission): string {
+export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mission?: Mission, conceptIds?: string[]): string {
   const lines: string[] = [];
   plan.phases.forEach((p, i) => {
     lines.push(`${i + 1}. **${p.name}**${p.goal ? `: ${p.goal}` : ''}`);
+    if (conceptIds) lines.push(`   - Realizes: ${(p.realizes ?? []).length ? p.realizes!.join(', ') : 'no behaviour of the design concept directly'}`);
     if (mission) lines.push(`   - Serves: ${p.serves.length ? p.serves.join(', ') : 'no behaviour change directly (groundwork)'}`);
     if (p.entities || p.invariants || p.constraints) {
       const part = (label: string, v?: string[]): string => (v && v.length ? `${label} ${v.join(', ')}` : '');
@@ -396,6 +413,11 @@ export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mis
     lines.push(`Model changes proposed (the plan does not make them; edit \`## Model\` in the glossary by pull request): ${plan.model_changes.map(c => `${c.kind} ${c.name} (${c.why})`).join('; ')}`);
   }
   lines.push(plan.futures.length ? `Futures proposed: ${plan.futures.map(f => `${f.what} (${f.why})`).join('; ')}` : 'Futures proposed: none');
+  if (conceptIds && conceptIds.length) {
+    const realized = new Set(plan.phases.flatMap(ph => ph.realizes ?? []));
+    const left = conceptIds.filter(id => !realized.has(id));
+    lines.push(left.length ? `Design concept: not realized by this plan: ${left.join(', ')}` : 'Design concept: every behaviour is realized by some phase');
+  }
   if (mission) {
     const served = new Set(plan.phases.flatMap(ph => ph.serves));
     const left = missionIds(mission).filter(id => !served.has(id));
@@ -503,7 +525,8 @@ export function stubPlan(): ImplementationPlan {
       serves: [],
       files: ['src/server.ts'],
       automated_checks: ['npm test'],
-      manual_checks: []
+      manual_checks: [],
+      realizes: ['D1']
     }],
     modules: [{
       name: 'Server',

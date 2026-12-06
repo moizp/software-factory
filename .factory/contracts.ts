@@ -67,6 +67,8 @@ export interface ContractContext {
   character?: Character;
   /** True when standing UI rules are in force; the frontend engineer must then return layout_check. */
   uiRules?: boolean;
+  /** Ids of the confirmed design concept's behaviours (D1, D2 ...); when present, the plan must say which phases realize them. */
+  conceptIds?: string[];
   /** The project's domain model; plans must then name what they touch, and the automation tester must name a test per touched invariant. */
   model?: Model;
   /** Invariant ids the approved plan touches (for the automation tester). */
@@ -78,7 +80,7 @@ function payloadProblems(response: unknown, agentName: string, context: Contract
   const r = response as Record<string, unknown>;
   if (r.valid !== true) return [];
   if (agentName === 'software-architect') {
-    const plan = parsePlan(r.implementation_plan, { ...(context.mission ? { mission: context.mission } : {}), ...(context.model ? { model: context.model } : {}) });
+    const plan = parsePlan(r.implementation_plan, { ...(context.mission ? { mission: context.mission } : {}), ...(context.model ? { model: context.model } : {}), ...(context.conceptIds ? { conceptIds: context.conceptIds } : {}) });
     if (!plan.ok) return [plan.error];
   }
   if (agentName === 'alignment') {
