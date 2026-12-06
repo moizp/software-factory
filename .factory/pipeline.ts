@@ -10,19 +10,25 @@ import * as path from 'path';
 export interface AgentContract {
   /** Top-level keys an agent must emit when valid=true (its payload). */
   requiredPayload: string[];
+  /**
+   * The inputs the agent is handed, by key (see `CONTEXT_ORDER` in context.ts for what each is). An agent gets these and
+   * nothing else, so what it can see is stated here and not scattered through the code that builds its input.
+   * `humanAnswers` (what a person decided for its phase) is always allowed and is not listed.
+   */
+  inputs: string[];
 }
 
 export const AGENT_CONTRACTS = {
-  'product-manager': { requiredPayload: ['product', 'features'] },
-  'analyzer': { requiredPayload: ['analysis'] },
-  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'] },
-  'backend-engineer': { requiredPayload: ['generated_files'] },
-  'frontend-engineer': { requiredPayload: ['generated_files'] },
-  'infrastructure-engineer': { requiredPayload: ['generated_files'] },
-  'automation-tester': { requiredPayload: ['test_suite'] },
-  'e2e-tester': { requiredPayload: ['test_scenarios'] },
-  'reviewer': { requiredPayload: ['review'] },
-  'customer-support': { requiredPayload: ['documentation'] }
+  'product-manager': { requiredPayload: ['product', 'features'], inputs: ['brief', 'mission', 'language', 'domain_model'] },
+  'analyzer': { requiredPayload: ['analysis'], inputs: ['brief', 'productManagerOutput', 'stack', 'mission', 'language'] },
+  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'stack', 'mission', 'language', 'domain_model'] },
+  'backend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'language', 'domain_model'] },
+  'frontend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'character', 'lookfeel', 'language', 'domain_model'] },
+  'infrastructure-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack'] },
+  'automation-tester': { requiredPayload: ['test_suite'], inputs: ['builderOutputs', 'architectOutput', 'productManagerOutput', 'stack', 'domain_model'] },
+  'e2e-tester': { requiredPayload: ['test_scenarios'], inputs: ['builderOutputs', 'testerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'domain_model'] },
+  'reviewer': { requiredPayload: ['review'], inputs: ['allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'ui_rules', 'domain_model', 'mission', 'character', 'lookfeel', 'language'] },
+  'customer-support': { requiredPayload: ['documentation'], inputs: ['allArtifacts', 'brief', 'character', 'lookfeel', 'language'] }
 } as const satisfies Record<string, AgentContract>;
 
 export type AgentName = keyof typeof AGENT_CONTRACTS;

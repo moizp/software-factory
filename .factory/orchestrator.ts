@@ -12,7 +12,7 @@ import { GitHubAPI } from './github-integration';
 import { Logger } from './logger';
 import { STAGES, Stage, AgentName, AGENT_NAMES, agentFilePath } from './pipeline';
 import { validateContract, normalizeResponse, stubPayload, ContractContext } from './contracts';
-import { compactArtifacts, describePack, packContext } from './context';
+import { compactArtifacts, describePack, packContext, restrictToInputs } from './context';
 import { loadModel, modelCheck, modelFile, modelForAgents, modelRequirement, renderModelLine, touchedByPlan } from './model';
 import { languageFile, languageForAgents, languageHits, loadLanguage, renderLanguageLine, requireLanguage } from './language';
 import { characterFile, characterForAgents, loadCharacter, renderCharacterLine, requireCharacter } from './character';
@@ -1023,7 +1023,9 @@ export class FactoryOrchestrator {
   private buildInput(state: WorkflowState, agent: AgentName): Record<string, unknown> {
     const base = this.buildBaseInput(state, agent);
     const humanAnswers = answersFor(state.humanRequests, agent);
-    const input = humanAnswers.length > 0 ? { ...base, humanAnswers } : base;
+    const { kept, dropped } = restrictToInputs(agent, humanAnswers.length > 0 ? { ...base, humanAnswers } : base);
+    if (dropped.length) this.logger.warn(`Input for ${agent} held ${dropped.join(', ')}, which its contract does not list: not handed over`);
+    const input = kept;
     // The context pack: fixed key order, and shortened only when over the agent's cap (prompt-budgets.json)
     const { context, meta } = packContext(input, contextBudget(agent));
     const note = describePack(agent, meta);
