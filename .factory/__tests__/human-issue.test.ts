@@ -37,11 +37,13 @@ function sandbox(opts: { comments: Comment[]; labels: string[]; permission?: str
     : `dir=""; while [ $# -gt 0 ]; do [ "$1" = "-D" ] && dir="$2"; shift; done; mkdir -p "$dir/workflows"; echo '${stateJson}' > "$dir/workflows/${stateId}.json"${opts.withEvents ? `; echo '{"seq":1}' > "$dir/workflows/${stateId}.events.jsonl"` : ''}`;
   const write = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   write('gh', `
+# Read all of stdin first: the CLI pipes a body to some gh calls (--body-file - and body=@-). A stub that exits without reading it makes the CLI write fail with EPIPE, and only sometimes (when the stub wins the race).
+input="$(cat)"
 case "$*" in
   *"/permission"*) echo "${opts.permission ?? 'write'}" ;;
   "issue view"*) echo '${issueJson.replace(/'/g, "'\\''")}' ;;
   *"--paginate"*) cat "${commentsFile}" ;;
-  "api repos/o/r/issues/7/comments"*) echo "POST $(cat | tr '\\n' '~')" >> "${log}"; echo 100 ;;
+  "api repos/o/r/issues/7/comments"*) echo "POST $(printf '%s' "$input" | tr '\\n' '~')" >> "${log}"; echo 100 ;;
   "issue edit"*) echo "gh $*" >> "${log}" ;;
   "label create"*) ;;
   "workflow run"*) echo "gh $*" >> "${log}" ;;

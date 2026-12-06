@@ -167,6 +167,8 @@ describe('route-cli decide', () => {
     });
     fs.writeFileSync(path.join(dir, 'issue.json'), issue);
     fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env bash
+# Read all of stdin first: the CLI pipes a body to some gh calls (--body-file - and body=@-). A stub that exits without reading it makes the CLI write fail with EPIPE, and only sometimes (when the stub wins the race).
+input="$(cat)"
 case "$*" in
   *"/permission"*) echo write ;;
   "issue view"*) cat "${path.join(dir, 'issue.json')}" ;;
@@ -176,7 +178,7 @@ case "$*" in
   "label create"*) ;;
   "issue edit"*) echo "gh $*" >> "${log}" ;;
   *"--paginate"*) ;;
-  "api repos/o/r/issues/7/comments"*) echo "POST $(cat | tr '\\n' '~')" >> "${log}"; echo 100 ;;
+  "api repos/o/r/issues/7/comments"*) echo "POST $(printf '%s' "$input" | tr '\\n' '~')" >> "${log}"; echo 100 ;;
   *) echo "unexpected gh $*" >> "${log}"; exit 1 ;;
 esac
 `, { mode: 0o755 });
