@@ -8,3 +8,6 @@ process.env.FACTORY_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-te
 process.env.FACTORY_PLAN_APPROVAL = '0';
 // A model is required for a project with a user-facing feature. Tests that do not exercise that run without one; the ones that do set it themselves.
 process.env.FACTORY_REQUIRE_MODEL = '0';
+// The alignment stage questions a person before the architect, and the concept is confirmed. Tests that do not exercise them run straight through; the ones that do set them themselves.
+process.env.FACTORY_ALIGNMENT = '0';
+process.env.FACTORY_CONCEPT_APPROVAL = '0';

@@ -6,6 +6,10 @@
       "instructions": 2600,
       "context": 4000
     },
+    "alignment": {
+      "instructions": 1300,
+      "context": 8000
+    },
     "analyzer": {
       "instructions": 1650,
       "context": 8000
