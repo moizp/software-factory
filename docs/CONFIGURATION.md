@@ -232,6 +232,8 @@ This repo forbids attribution in commits and pull requests (`.claude/CLAUDE.md`)
 
 `browser_targets` is `"latest"` unless the project sets older ones at setup: `"latest"` means any feature the latest browsers have is fine and `npm run compat:check` flags nothing; a list of oldest versions makes it flag a feature those browsers lack (and Tailwind 4 below Chrome 111, Safari 16.4 or Firefox 128). The identity gate checks nothing without `git_identity` (or `FACTORY_GIT_IDENTITY="Name <email>"`), which the owner sets.
 
+`agent_models` (optional) names a model for one agent, for example `{ "reviewer": "claude-haiku-5-5", "backend-engineer": "claude-opus-5-5" }`: cheaper for research and review, the strongest for builders. `FACTORY_AGENT_MODEL_<AGENT>` (`FACTORY_AGENT_MODEL_REVIEWER`) overrides it for one run, and `FACTORY_AGENT_MODEL` stays the default for every agent without one. A value that is not a model id is ignored with a warning. Each call records its model, and `npm run report:usage` shows it per agent.
+
 ```json
 {
   "browser_targets": "latest",
