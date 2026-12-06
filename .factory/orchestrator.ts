@@ -23,6 +23,8 @@ import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
 import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { wikiDraftsDir } from './paths';
+import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
 import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
 import {
   PLAN_INTENT, PLAN_PHASE, automatedChecks, builtPaths, consumePlanChanges, parsePlan, planDeviations, planReview,
@@ -404,6 +406,20 @@ export class FactoryOrchestrator {
   private conceptOf(state: WorkflowState): ReturnType<typeof parseConcept> | null {
     const raw = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
     return raw === undefined ? null : parseConcept(raw, state.mission ? { missionIds: state.mission.behaviourChanges.map(c => c.id) } : {});
+  }
+
+  /** Writes the dialogue and the decisions of the alignment stage next to the saved state, as draft wiki pages; copying them into the wiki is a person's step. */
+  private draftWikiPages(state: WorkflowState): WorkflowState {
+    const concept = this.conceptOf(state);
+    if (!concept || !concept.ok) return state;
+    try {
+      const drafts = renderAlignmentDrafts({ workflowId: state.id, brief: state.issueBrief, date: new Date().toISOString().slice(0, 10), concept: concept.concept, exchanges: state.humanRequests });
+      writeDrafts(wikiDraftsDir(state.id), drafts);
+      const note = `Wiki drafts: the alignment dialogue and ${Object.keys(drafts).length - 1} decision(s) are in ${wikiDraftsDir(state.id)}. Add them to the project's wiki as drafts with: npm run factory:wiki-drafts -- ${state.id} --write`;
+      return state.notes.some(n => n.includes('Wiki drafts:')) ? state : addNote(state, note);
+    } catch (error) {
+      return addNote(state, `Wiki drafts for the alignment stage could not be written: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** Puts the concept to a person as a question and pauses. "approve" lets the architect start; anything else is changes and the alignment agent runs again with it. */
@@ -863,6 +879,9 @@ export class FactoryOrchestrator {
         saveWorkflowState(state);
         return state;
       }
+
+      // What the alignment stage learned is drafted as wiki pages once the concept is through (confirmed, or confirmation is off)
+      if (stage.id === 'alignment') state = this.draftWikiPages(state);
 
       // A person approves the plan before anything is built (when plan approval is on)
       if ((stage.agents as string[]).includes(PLAN_PHASE) && this.planApprovalRequired(state) && planReview(state.humanRequests) === 'none') {

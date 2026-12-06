@@ -36,7 +36,7 @@ Code is not cheap. Generating more of it into a mess makes the next change harde
 
 | Rule | Enforced by | Status |
 |---|---|---|
-| Reach shared understanding before planning ("grill me") | `/grill` walks the design tree with a person, writes the decisions as wiki records and the dialogue as a linked page (`.claude/skills/grill.md`); the product manager asks with `needs_human` when a brief is ambiguous | Interactive command built; the pipeline alignment stage asks, returns a concept a person confirms and hands it to the architect (the plan cites it; not yet written to the wiki) |
+| Reach shared understanding before planning ("grill me") | `/grill` walks the design tree with a person, writes the decisions as wiki records and the dialogue as a linked page (`.claude/skills/grill.md`); the product manager asks with `needs_human` when a brief is ambiguous | Interactive command built; the pipeline alignment stage asks, returns a concept a person confirms and hands it to the architect (the plan cites it, and the dialogue and decisions are drafted as wiki pages) |
 | A ubiquitous language | The glossary in `docs/wiki/glossary.md`, decided after character and look and feel (`/language`, `.claude/skills/ubiquitous-language.md`); a current glossary is handed to the agents, who must use its terms and avoid the listed words; the reviewer is shown every avoided word that appears | Built |
 | Tools and human systems co-evolve | The plan must list `assumed_changes` (roles, workflows, skills, protocols the plan depends on), and the person approving sees them; the reviewer does not approve work that depends on a change nobody agreed to | Built |
 
