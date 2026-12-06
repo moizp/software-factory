@@ -123,7 +123,33 @@ export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const DEFAULT_EFFORT = 'medium';
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-export function agentModel(): string {
+const MODEL_ID = /^[a-z0-9][a-z0-9._-]{2,80}$/i;
+
+/** `FACTORY_AGENT_MODEL_SOFTWARE_ARCHITECT` for `software-architect`. */
+export const modelEnvName = (agent: string): string => `FACTORY_AGENT_MODEL_${agent.toUpperCase().replace(/-/g, '_')}`;
+
+/** `agent_models` in project.config.json: `{ "reviewer": "claude-haiku-4-5" }`. Unreadable or malformed config means no overrides. */
+function configuredModel(agent: string, cwd: string): string | undefined {
+  try {
+    const models = JSON.parse(fs.readFileSync(path.join(cwd, 'project.config.json'), 'utf-8')).agent_models;
+    const m = models && typeof models === 'object' && !Array.isArray(models) ? models[agent] : undefined;
+    return typeof m === 'string' ? m : undefined;
+  } catch { return undefined; }
+}
+
+/**
+ * The model an agent runs on: its own environment setting, then its entry in `agent_models` in project.config.json, then
+ * `FACTORY_AGENT_MODEL`, then the default. A value that is not a model id is ignored with a warning, so a typo cannot
+ * send a call to a name nothing answers to.
+ */
+export function agentModel(agent?: string, cwd: string = process.cwd()): string {
+  if (agent) {
+    for (const [source, value] of [[modelEnvName(agent), process.env[modelEnvName(agent)]], [`agent_models.${agent}`, configuredModel(agent, cwd)]] as const) {
+      if (!value) continue;
+      if (MODEL_ID.test(value)) return value;
+      console.warn(`[Agent] Ignoring invalid model "${value}" from ${source}`);
+    }
+  }
   return process.env.FACTORY_AGENT_MODEL || DEFAULT_MODEL;
 }
 
@@ -137,10 +163,10 @@ export function agentEffort(): string {
 }
 
 /** Args for headless, tool-less, stateless agent runs (agents only emit JSON in this phase). */
-export function buildCliArgs(): string[] {
+export function buildCliArgs(agent?: string): string[] {
   return [
     '-p', '--output-format', 'json', '--tools', '', '--no-session-persistence',
-    '--model', agentModel(), '--effort', agentEffort()
+    '--model', agentModel(agent), '--effort', agentEffort()
   ];
 }
 
@@ -202,11 +228,12 @@ export function parseCliOutput(stdout: string): string {
 
 async function invokeClaudeAgentViaCli(
   prompt: string,
-  timeout: number = agentTimeoutMs()
+  timeout: number = agentTimeoutMs(),
+  agent?: string
 ): Promise<CliResult> {
   // Async spawn (not execSync) so parallel stages really run concurrently
   return new Promise<CliResult>((resolve, reject) => {
-    const child = spawn('claude', buildCliArgs(), { stdio: ['pipe', 'pipe', 'pipe'], cwd: agentCwd() });
+    const child = spawn('claude', buildCliArgs(agent), { stdio: ['pipe', 'pipe', 'pipe'], cwd: agentCwd() });
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -276,10 +303,11 @@ export async function invokeClaudeAgent(
     let response: string;
     let usage: Usage | undefined;
     try {
-      console.debug(`[Agent] Invoking Claude CLI (${agentModel()}, effort ${agentEffort()}) with ${timeout}ms timeout...`);
-      const result = await invokeClaudeAgentViaCli(prompt, timeout);
+      const model = agentModel(agentName);
+      console.debug(`[Agent] Invoking Claude CLI (${model}, effort ${agentEffort()}) with ${timeout}ms timeout...`);
+      const result = await invokeClaudeAgentViaCli(prompt, timeout, agentName);
       response = result.text;
-      usage = result.usage;
+      usage = result.usage ? { ...result.usage, model } : undefined;
       console.debug(`[Agent] Received response (${response.length} chars, ${usage?.totalTokens ?? '?'} tokens)`);
     } catch (cliError) {
       const msg = cliError instanceof Error ? cliError.message : String(cliError);

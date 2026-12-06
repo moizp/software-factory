@@ -69,7 +69,7 @@ export function renderPromptReport(rows: PromptRow[]): string {
   const head = ['Agent', 'Lines', 'Tokens', 'Sample reply', 'Budget', ''];
   const body = rows.map(r => [r.agent, String(r.lines), String(r.tokens), String(r.exampleTokens), String(r.budget), r.over ? 'OVER' : '']);
   const widths = head.map((h, i) => Math.max(h.length, ...body.map(b => b[i].length)));
-  const line = (cells: string[]): string => cells.map((c, i) => (i === 0 ? c.padEnd(widths[i]) : c.padStart(widths[i]))).join('  ').trimEnd();
+  const line = (cells: string[]): string => cells.map((c, i) => (i <= 1 ? c.padEnd(widths[i]) : c.padStart(widths[i]))).join('  ').trimEnd();
   const total = rows.reduce((s, r) => s + r.tokens, 0);
   return [
     line(head), line(widths.map(w => '-'.repeat(w))), ...body.map(line), '',
@@ -86,16 +86,19 @@ export interface UsageRow {
   /** Share of input tokens served from the prompt cache, 0 to 1. */
   cacheShare: number;
   totalTokens: number;
+  /** The models the calls ran on, sorted; calls from before the model was recorded show as "not recorded". */
+  models: string[];
 }
 
 /** Real usage per agent from saved workflow states: every gate that recorded usage counts as one call. */
 export function usageByAgent(states: Array<Pick<WorkflowState, 'phases'>>): UsageRow[] {
-  const acc = new Map<string, { calls: number; total: number; input: number; output: number; cacheRead: number; cacheCreate: number }>();
+  const acc = new Map<string, { calls: number; total: number; input: number; output: number; cacheRead: number; cacheCreate: number; models: Set<string> }>();
   for (const s of states) {
     for (const g of s.phases) {
       if (!g.usage) continue;
-      const a = acc.get(g.phase) ?? { calls: 0, total: 0, input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
+      const a = acc.get(g.phase) ?? { calls: 0, total: 0, input: 0, output: 0, cacheRead: 0, cacheCreate: 0, models: new Set<string>() };
       a.calls++;
+      a.models.add(g.usage.model ?? 'not recorded');
       a.total += g.usage.totalTokens;
       a.input += g.usage.inputTokens;
       a.output += g.usage.outputTokens;
@@ -113,16 +116,17 @@ export function usageByAgent(states: Array<Pick<WorkflowState, 'phases'>>): Usag
       avgInput: Math.round(allInput / a.calls),
       avgOutput: Math.round(a.output / a.calls),
       cacheShare: allInput > 0 ? a.cacheRead / allInput : 0,
-      totalTokens: a.total
+      totalTokens: a.total,
+      models: [...a.models].sort()
     };
   }).sort((x, y) => y.totalTokens - x.totalTokens);
 }
 
 export function renderUsageReport(rows: UsageRow[]): string {
   if (rows.length === 0) return 'No usage recorded yet: run a workflow with the real agents first.';
-  const head = ['Agent', 'Calls', 'Avg total', 'Avg input', 'Avg output', 'Cached input', 'All tokens'];
-  const body = rows.map(r => [r.agent, String(r.calls), String(r.avgTotal), String(r.avgInput), String(r.avgOutput), `${Math.round(r.cacheShare * 100)}%`, String(r.totalTokens)]);
+  const head = ['Agent', 'Model', 'Calls', 'Avg total', 'Avg input', 'Avg output', 'Cached input', 'All tokens'];
+  const body = rows.map(r => [r.agent, r.models.join(', '), String(r.calls), String(r.avgTotal), String(r.avgInput), String(r.avgOutput), `${Math.round(r.cacheShare * 100)}%`, String(r.totalTokens)]);
   const widths = head.map((h, i) => Math.max(h.length, ...body.map(b => b[i].length)));
-  const line = (cells: string[]): string => cells.map((c, i) => (i === 0 ? c.padEnd(widths[i]) : c.padStart(widths[i]))).join('  ');
+  const line = (cells: string[]): string => cells.map((c, i) => (i <= 1 ? c.padEnd(widths[i]) : c.padStart(widths[i]))).join('  ');
   return [line(head), line(widths.map(w => '-'.repeat(w))), ...body.map(line)].join('\n');
 }

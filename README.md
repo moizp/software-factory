@@ -267,6 +267,7 @@ Models: Haiku 4.5 for small few-turn work (R1 first pass), Sonnet 5.5 at medium 
 | Variable | Default | Purpose |
 |---|---|---|
 | `FACTORY_AGENT_MODEL` | `claude-sonnet-5-5` | Model for pipeline agents |
+| `FACTORY_AGENT_MODEL_<AGENT>` / `agent_models` | the default above | A model for one agent, for example `FACTORY_AGENT_MODEL_REVIEWER=claude-haiku-5-5` (name in capitals, dashes as underscores) or `"agent_models": {"reviewer": "claude-haiku-5-5"}` in `project.config.json`. The environment wins over the config, and both over the default; a value that is not a model id is ignored with a warning. `npm run report:usage` shows the model of each agent |
 | `FACTORY_AGENT_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh`, `max` |
 | `FACTORY_AGENT_TIMEOUT_MS` | 600000 | Per-agent timeout |
 | `FACTORY_MAX_TOKENS` | 600000 | Pause before the next stage once reached; `0` disables |
