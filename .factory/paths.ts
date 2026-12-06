@@ -9,4 +9,6 @@ function root(): string {
 }
 
 export const workflowsDir = (): string => path.join(root(), 'workflows');
+/** Where a workflow keeps the wiki pages its alignment stage drafted, next to its saved state. */
+export const wikiDraftsDir = (workflowId: string): string => path.join(workflowsDir(), `${workflowId}.wiki`);
 export const logsDir = (): string => path.join(root(), 'logs');
