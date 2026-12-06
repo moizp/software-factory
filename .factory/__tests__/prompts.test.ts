@@ -69,7 +69,7 @@ describe('measurePrompts and the report', () => {
     const md = renderPromptReport(rows);
     expect(md).toContain('product-manager');
     expect(md).toContain('OVER');
-    expect(md).toContain(`Total ${rows.reduce((s, r) => s + r.tokens, 0)} tokens across 10 agents`);
+    expect(md).toContain(`Total ${rows.reduce((s, r) => s + r.tokens, 0)} tokens across ${rows.length} agents`);
   });
   it('the CLI report passes for the committed prompts and exits 2 on a bad command', () => {
     const run = (...a: string[]) => spawnSync('npx', ['ts-node', '.factory/report-cli.ts', ...a], { cwd: root, encoding: 'utf-8' });

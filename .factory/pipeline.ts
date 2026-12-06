@@ -20,8 +20,9 @@ export interface AgentContract {
 
 export const AGENT_CONTRACTS = {
   'product-manager': { requiredPayload: ['product', 'features'], inputs: ['brief', 'mission', 'language', 'domain_model'] },
+  'alignment': { requiredPayload: ['design_concept'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'mission', 'language', 'domain_model'] },
   'analyzer': { requiredPayload: ['analysis'], inputs: ['brief', 'productManagerOutput', 'stack', 'mission', 'language'] },
-  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'stack', 'mission', 'language', 'domain_model'] },
+  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'stack', 'mission', 'language', 'domain_model'] },
   'backend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'language', 'domain_model'] },
   'frontend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'character', 'lookfeel', 'language', 'domain_model'] },
   'infrastructure-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack'] },
@@ -42,6 +43,7 @@ export interface Stage {
 export const STAGES: Stage[] = [
   { id: 'requirements', mode: 'sequential', agents: ['product-manager'] },
   { id: 'analysis', mode: 'sequential', agents: ['analyzer'] },
+  { id: 'alignment', mode: 'sequential', agents: ['alignment'] },
   { id: 'architecture', mode: 'sequential', agents: ['software-architect'] },
   { id: 'build', mode: 'parallel', agents: ['backend-engineer', 'frontend-engineer', 'infrastructure-engineer'] },
   { id: 'test', mode: 'sequential', agents: ['automation-tester'] },

@@ -29,6 +29,10 @@ export interface HumanExchange {
 
 /** A phase that keeps asking is stuck, not making progress: after this many questions it fails instead. */
 export const MAX_QUESTIONS_PER_PHASE = 3;
+
+/** The alignment stage exists to ask, so it has its own, larger limit (questions and rounds of changes together). */
+const QUESTION_LIMITS: Record<string, number> = { alignment: 8 };
+export const questionLimit = (phase: string): number => QUESTION_LIMITS[phase] ?? MAX_QUESTIONS_PER_PHASE;
 const MAX_QUESTION_CHARS = 1000;
 const MAX_CONTEXT_CHARS = 2000;
 const MAX_CHOICE_CHARS = 200;

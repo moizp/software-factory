@@ -6,7 +6,8 @@ import { layoutCheckProblems } from './uirules';
 import { invariantTestProblems } from './model';
 import type { Model } from './model';
 import { Character, characterConformanceProblems } from './character';
-import { alignmentProblems, Declaration, Mission } from './mission';
+import { alignmentProblems, Declaration, Mission, missionIds } from './mission';
+import { parseConcept, stubConcept } from './concept';
 import { parsePlan, stubPlan } from './plan';
 
 /** Keys that belong to the envelope, not to an agent's payload. */
@@ -80,6 +81,10 @@ function payloadProblems(response: unknown, agentName: string, context: Contract
     const plan = parsePlan(r.implementation_plan, { ...(context.mission ? { mission: context.mission } : {}), ...(context.model ? { model: context.model } : {}) });
     if (!plan.ok) return [plan.error];
   }
+  if (agentName === 'alignment') {
+    const concept = parseConcept(r.design_concept, context.mission ? { missionIds: missionIds(context.mission) } : {});
+    if (!concept.ok) return [concept.error];
+  }
   if (agentName === 'product-manager' && context.mission) {
     return alignmentProblems(context.mission, r, { serves: context.declared?.serves, exception: !!context.declared?.exception });
   }
@@ -144,6 +149,7 @@ export function stubPayload(agentName: string, data: unknown = {}): Record<strin
   if (isAgentName(agentName)) {
     for (const key of AGENT_CONTRACTS[agentName].requiredPayload) {
       payload[key] = key === 'implementation_plan' ? stubPlan()
+        : key === 'design_concept' ? stubConcept()
         : key === 'review' ? { agent: agentName, data, challenges: ['Looked for failure paths, duplication and hidden complexity in the stub'] }
         : { agent: agentName, data };
     }

@@ -47,6 +47,6 @@ write it down ─▶ decisions as wiki records, new words in the glossary, the d
 - The dialogue: `docs/wiki/dialogue/YYYY-MM-DD-topic.md`, with the questions asked, the answers, what was left open and links to the decisions and pages it produced. Status `current`, Sources naming the people.
 - Then run `npm run wiki -- index --write` and `npm run wiki:check`.
 
-## What is not built yet
+## In the pipeline
 
-The grill is an interactive command. The pipeline does not yet have an alignment stage that does the same before the architect, and a phase may ask at most 3 questions, so a long grill cannot run unattended. Both are in `docs/NEXT-CAPABILITIES.md`.
+The pipeline has the same step before the architect: the alignment agent (`.claude/agents/alignment.md`) asks a person up to 8 questions and rounds of changes, one at a time with a recommendation, then returns a one-page design concept that a person confirms. The architect is handed it. It does not yet write the dialogue and decisions to the wiki as drafts, and the architect's plan does not yet cite the concept's behaviours; both are in `docs/NEXT-CAPABILITIES.md` (G1). Use `/grill` for the same walk in a live session, where the dialogue and decisions are written to the wiki.

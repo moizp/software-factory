@@ -24,7 +24,7 @@ async function inProject<T>(prepare: (dir: string) => void, env: Record<string, 
     // The orchestrator logs to the console; the report is the output here
     console.log = console.info = console.debug = console.warn = () => {};
     for (const k of Object.keys(process.env)) if (/^(GITHUB_|FACTORY_)/.test(k)) delete process.env[k];
-    Object.assign(process.env, { FACTORY_DATA_DIR: data, FACTORY_IGNORE_WIP: '1', FACTORY_PLAN_APPROVAL: '0', FACTORY_REQUIRE_MODEL: '0', ...env });
+    Object.assign(process.env, { FACTORY_DATA_DIR: data, FACTORY_IGNORE_WIP: '1', FACTORY_PLAN_APPROVAL: '0', FACTORY_CONCEPT_APPROVAL: '0', FACTORY_REQUIRE_MODEL: '0', ...env });
     process.chdir(dir);
     return await body();
   } finally {
@@ -59,7 +59,7 @@ function scenario(id: string, title: string, run: (ctx: Ctx) => Promise<string |
 }
 
 export const mockChecks: Check[] = [
-  scenario('mock.full-run', 'All 10 agents run in order, and each gets the declarations meant for it', ctx => inProject(sample(ctx), {}, async () => {
+  scenario('mock.full-run', 'All 11 agents run in order, and each gets the declarations meant for it', ctx => inProject(sample(ctx), {}, async () => {
     const { invoker, calls, inputsOf } = conformingInvoker();
     const state = await orchestrator(invoker).executeWorkflow(BRIEF);
     const problems: string[] = [];
@@ -72,6 +72,7 @@ export const mockChecks: Check[] = [
       ['reviewer', 'lookfeel', true], ['reviewer', 'character', true],
       ['product-manager', 'language', true], ['backend-engineer', 'language', true], ['reviewer', 'language', true],
       ['infrastructure-engineer', 'mission', false], ['infrastructure-engineer', 'character', false],
+      ['alignment', 'brief', true], ['software-architect', 'designConcept', true], ['backend-engineer', 'designConcept', false], ['reviewer', 'designConcept', false],
       ['analyzer', 'stack', true], ['software-architect', 'stack', true], ['backend-engineer', 'stack', true], ['frontend-engineer', 'stack', true],
       ['reviewer', 'stack', false], ['product-manager', 'stack', false],
       ['software-architect', 'domain_model', true], ['backend-engineer', 'domain_model', true], ['frontend-engineer', 'domain_model', true],
@@ -115,6 +116,18 @@ export const mockChecks: Check[] = [
     saveWorkflowState({ ...paused, humanRequests: answered ?? paused.humanRequests });
     const resumed = await orchestrator(invoker).executeWorkflow(paused.issueBrief, paused.issueNumber, paused.config, loadWorkflowState(paused.id)!);
     return resumed.status === 'completed' ? 'paused with the plan as a question; builders started only after "approve"' : fail(`after approval the run is ${resumed.status}`, notes(resumed));
+  })),
+
+  scenario('mock.concept-approval', 'The architect waits for a person to confirm the design concept, then continues', ctx => inProject(sample(ctx), { FACTORY_CONCEPT_APPROVAL: '1' }, async () => {
+    const { invoker, calls, inputsOf } = conformingInvoker();
+    const paused = await orchestrator(invoker).executeWorkflow(BRIEF);
+    const waiting = pendingExchange(paused.humanRequests);
+    if (paused.status !== 'paused' || !waiting || waiting.request.intent !== 'approve-concept') return fail(`expected a pause for the concept, the run is ${paused.status}`, notes(paused));
+    if (calls.some(c => c.agent === 'software-architect')) return fail('the architect ran before the concept was confirmed');
+    saveWorkflowState({ ...paused, humanRequests: recordAnswer(paused.humanRequests, 'approve', 'verify') ?? paused.humanRequests });
+    const resumed = await orchestrator(invoker).executeWorkflow(paused.issueBrief, paused.issueNumber, paused.config, loadWorkflowState(paused.id)!);
+    const cited = inputsOf('software-architect').some(i => 'designConcept' in i);
+    return resumed.status === 'completed' && cited ? 'paused with the concept as a question; the architect started only after "approve" and was handed the concept' : fail(`after confirmation the run is ${resumed.status}; concept handed to the architect: ${cited}`, notes(resumed));
   })),
 
   scenario('mock.repair', 'A reply that breaks its contract is re-asked once with what was wrong', ctx => inProject(sample(ctx), {}, async () => {

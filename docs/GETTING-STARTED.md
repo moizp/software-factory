@@ -46,7 +46,7 @@ It checks, in order:
 | `env.*` | Node 24, git, dependencies, `claude` and `gh` present |
 | `offline.*` | It compiles; the 10 agent prompts and contracts agree and fit their token budgets; commit and test-selection gates behave; (without `--quick`) the full test suite passes |
 | `project.*` | Your declarations parse (mission, character, look and feel, glossary, wiki, `CLAUDE.md`, board) and the merge policy fails closed: an empty diff, a protected path or a `needs-human` label always goes to a person |
-| `mock.*` | The whole pipeline runs with a model-free agent: all 10 agents in order; each declaration reaches the agents meant for it; plan approval pauses the build; a broken reply is re-asked once; a declined phase leaves a handoff and `retry` resumes; an agent's question pauses and resumes with the answer; the token cap pauses and lifting it resumes; the event log replays to the saved state |
+| `mock.*` | The whole pipeline runs with a model-free agent: all 11 agents in order; each declaration reaches the agents meant for it; plan approval pauses the build; a broken reply is re-asked once; a declined phase leaves a handoff and `retry` resumes; an agent's question pauses and resumes with the answer; the token cap pauses and lifting it resumes; the event log replays to the saved state |
 
 The result is printed and written to `verify-report.md` (ignored by git) between `BEGIN` and `END` markers. Credentials are removed from it before it is written. A row is `PASS`, `WARN` (works, but look), `FAIL` (exit code 1), or `SKIP` (not asked for, or not declared yet, with the step that fixes it).
 

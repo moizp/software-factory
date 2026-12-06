@@ -22,7 +22,8 @@ import { renderStackLine, loadStack, stackForAgents } from './stack';
 import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
-import { MAX_QUESTIONS_PER_PHASE, HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionsAsked } from './human';
+import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
 import {
   PLAN_INTENT, PLAN_PHASE, automatedChecks, builtPaths, consumePlanChanges, parsePlan, planDeviations, planReview,
   renderDeviations, renderPlanSummary
@@ -216,12 +217,13 @@ export class FactoryOrchestrator {
 
   /**
    * Records a question and pauses. The phase's gate stays invalid so that resuming runs it again, now with the answer.
-   * An agent that keeps asking is stuck, so after MAX_QUESTIONS_PER_PHASE questions the phase fails instead.
+   * An agent that keeps asking is stuck, so after its question limit (3, or 8 for the alignment stage) the phase fails instead.
    */
   private pauseForHuman(state: WorkflowState, phase: Phase, request: HumanRequest, usage?: Usage): WorkflowState {
-    if (questionsAsked(state.humanRequests, phase) >= MAX_QUESTIONS_PER_PHASE) {
-      const failed = updatePhase(state, phase, false, undefined, `Asked more than ${MAX_QUESTIONS_PER_PHASE} questions without finishing`, usage);
-      return addNote(failed, `Phase ${phase} kept asking for help and was stopped after ${MAX_QUESTIONS_PER_PHASE} questions`);
+    const limit = questionLimit(phase);
+    if (questionsAsked(state.humanRequests, phase) >= limit) {
+      const failed = updatePhase(state, phase, false, undefined, `Asked more than ${limit} questions without finishing`, usage);
+      return addNote(failed, `Phase ${phase} kept asking for help and was stopped after ${limit} questions`);
     }
     const exchange = newExchange(phase, request, state.humanRequests);
     let paused = updatePhase(state, phase, false, undefined, `Waiting for a person: ${request.question}`, usage);
@@ -381,6 +383,51 @@ export class FactoryOrchestrator {
     return notes.reduce((s, n) => addNote(s, n), state);
   }
 
+  /** The alignment stage questions a person before the architect designs. On by default; `FACTORY_ALIGNMENT=0` or `"alignment": false` in the workflow config skips it. The environment wins. */
+  private alignmentEnabled(state: WorkflowState): boolean {
+    const env = (process.env.FACTORY_ALIGNMENT ?? '').trim().toLowerCase();
+    if (/^(0|false|off|no)$/.test(env)) return false;
+    if (/^(1|true|on|yes)$/.test(env)) return true;
+    return state.config?.alignment !== false;
+  }
+
+  /** A person confirms the design concept before the architect starts. On by default; `FACTORY_CONCEPT_APPROVAL=0` or `"concept_approval": false` skips it. */
+  private conceptApprovalRequired(state: WorkflowState): boolean {
+    const env = (process.env.FACTORY_CONCEPT_APPROVAL ?? '').trim().toLowerCase();
+    if (/^(0|false|off|no)$/.test(env)) return false;
+    if (/^(1|true|on|yes)$/.test(env)) return true;
+    return state.config?.concept_approval !== false;
+  }
+
+  /** The concept as the alignment agent returned it, checked again; null when the stage did not run or its concept is unusable. */
+  private conceptOf(state: WorkflowState): ReturnType<typeof parseConcept> | null {
+    const raw = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
+    return raw === undefined ? null : parseConcept(raw, state.mission ? { missionIds: state.mission.behaviourChanges.map(c => c.id) } : {});
+  }
+
+  /** Puts the concept to a person as a question and pauses. "approve" lets the architect start; anything else is changes and the alignment agent runs again with it. */
+  private askForConceptApproval(state: WorkflowState): WorkflowState {
+    const concept = this.conceptOf(state);
+    if (!concept || !concept.ok) {
+      const failed = addNote(state, `Concept approval impossible: ${concept ? concept.error : 'there is no concept'}`);
+      return { ...failed, status: 'failed' };
+    }
+    if (questionsAsked(state.humanRequests, CONCEPT_PHASE) >= questionLimit(CONCEPT_PHASE)) {
+      const failed = addNote(state, `The design concept was not confirmed after ${questionLimit(CONCEPT_PHASE)} questions and rounds; stopped`);
+      return { ...failed, status: 'failed' };
+    }
+    const exchange = newExchange(CONCEPT_PHASE, {
+      intent: CONCEPT_INTENT,
+      question: 'Is this the design we are building, or what should change? Answer "approve" to let the architect start.',
+      context: renderConceptSummary(concept.concept, 2000),
+      urgency: 'medium',
+      format: 'free_text'
+    }, state.humanRequests);
+    this.logger.info(`Workflow ${state.id} paused: waiting for the design concept to be confirmed`);
+    const paused: WorkflowState = { ...state, status: 'paused', humanRequests: [...(state.humanRequests ?? []), exchange] };
+    return addNote(paused, `Paused: the design concept needs confirming. Answer with: factory answer ${state.id} "approve" (or say what to change)`);
+  }
+
   /**
    * A person approves the plan before anything is built, unless approval is switched off with FACTORY_PLAN_APPROVAL=0
    * or `"plan_approval": false` in the workflow config. The environment wins over the config. People direct, agents execute.
@@ -402,8 +449,8 @@ export class FactoryOrchestrator {
       const failed = addNote(state, `Plan approval impossible: ${plan.error}`);
       return { ...failed, status: 'failed' };
     }
-    if (questionsAsked(state.humanRequests, PLAN_PHASE) >= MAX_QUESTIONS_PER_PHASE) {
-      const failed = addNote(state, `The plan was not approved after ${MAX_QUESTIONS_PER_PHASE} rounds of questions; stopped`);
+    if (questionsAsked(state.humanRequests, PLAN_PHASE) >= questionLimit(PLAN_PHASE)) {
+      const failed = addNote(state, `The plan was not approved after ${questionLimit(PLAN_PHASE)} rounds of questions; stopped`);
       return { ...failed, status: 'failed' };
     }
     const exchange = newExchange(PLAN_PHASE, {
@@ -752,6 +799,10 @@ export class FactoryOrchestrator {
 
     // Execute stages in order; stages already satisfied (resume) are not run again, but the checks after a stage still apply
     for (const stage of STAGES) {
+      if (stage.id === 'alignment' && !this.alignmentEnabled(state)) {
+        if (!state.notes.some(n => n.includes('Alignment stage skipped'))) state = addNote(state, 'Alignment stage skipped: the architect designs from the requirements and the analysis alone');
+        continue;
+      }
       if (this.isStageDone(state, stage)) {
         this.logger.info(`Skipping completed stage: ${stage.id}`);
       } else {
@@ -796,6 +847,13 @@ export class FactoryOrchestrator {
           const note = this.planDeviationNote(state);
           if (note) state = addNote(state, note);
         }
+      }
+
+      // A person confirms the design concept before the architect starts (when the alignment stage ran and approval is on)
+      if (stage.id === 'alignment' && this.conceptApprovalRequired(state) && conceptReview(state.humanRequests) === 'none') {
+        state = this.askForConceptApproval(state);
+        saveWorkflowState(state);
+        return state;
       }
 
       // A person approves the plan before anything is built (when plan approval is on)
@@ -979,8 +1037,10 @@ export class FactoryOrchestrator {
   private prepareResume(previous: WorkflowState): WorkflowState {
     // A plan sent back for changes is revised: the architect's work is dropped so it runs again with the answer
     const sentBack = planReview(previous.humanRequests) === 'changes';
+    // ... and so is a concept sent back: the alignment agent runs again with the answer
+    const conceptSentBack = conceptReview(previous.humanRequests) === 'changes';
     const okPhases = new Set(
-      AGENT_NAMES.filter(agent => this.getLatestGateFor(previous, agent)?.valid === true && !(sentBack && agent === PLAN_PHASE))
+      AGENT_NAMES.filter(agent => this.getLatestGateFor(previous, agent)?.valid === true && !(sentBack && agent === PLAN_PHASE) && !(conceptSentBack && agent === CONCEPT_PHASE))
     );
     const dropped = previous.phases.filter(p => !okPhases.has(p.phase as AgentName)).length;
 
@@ -988,7 +1048,7 @@ export class FactoryOrchestrator {
       ...previous,
       status: 'running',
       updatedAt: new Date().toISOString(),
-      humanRequests: sentBack ? consumePlanChanges(previous.humanRequests) : previous.humanRequests,
+      humanRequests: conceptSentBack ? consumeConceptChanges(sentBack ? consumePlanChanges(previous.humanRequests) : previous.humanRequests) : (sentBack ? consumePlanChanges(previous.humanRequests) : previous.humanRequests),
       phases: previous.phases.filter(p => okPhases.has(p.phase as AgentName) && p.valid),
       artifacts: previous.artifacts.filter(a => okPhases.has(a.phase as AgentName))
     };
@@ -1056,13 +1116,18 @@ export class FactoryOrchestrator {
     // ... and whoever designs, builds, tests or judges the domain is handed the project's model of it
     const domain = state.model ? { domain_model: modelForAgents(state.model) } : {};
 
+    const concept = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
+    const designConcept = concept ? { designConcept: concept } : {};
+
     switch (agent) {
+      case 'alignment':
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...mission, ...language, ...domain };
       case 'product-manager':
         return { brief: state.issueBrief, ...mission, ...language, ...domain };
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':
-        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...stack, ...mission, ...language, ...domain };
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...stack, ...mission, ...language, ...domain };
       case 'backend-engineer':
         return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language, ...domain };
       case 'infrastructure-engineer':
