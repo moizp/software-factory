@@ -23,6 +23,8 @@ export interface Usage {
   totalTokens: number;
   costUsd: number;
   turns: number;
+  /** The model the call ran on (a call can differ from the default when an agent names its own). Absent in older states. */
+  model?: string;
 }
 
 export interface PhaseGate {
