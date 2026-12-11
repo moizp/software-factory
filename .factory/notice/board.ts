@@ -22,7 +22,7 @@ export const BOARD_LABEL = 'agent:board';
 export const STALE_AFTER_MINUTES = 45;
 export const MAX_SUMMARY = 200;
 export const MAX_MESSAGE = 1000;
-export const MAX_TOUCHES = 12;
+export const MAX_TOUCHES = 40;
 
 export const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const LANES = ['short', 'long', 'burst', 'local'] as const;
@@ -162,11 +162,39 @@ export function trustedAuthor(author: string, boardAuthor: string, permission: (
   return ['admin', 'maintain', 'write'].includes(permission(author));
 }
 
+// ---- the files a run touches -----------------------------------------------------------------------------------------
+
+/**
+ * A path as a marker can carry it: a character a marker cannot hold (a SvelteKit `(group)` or `[id]` folder, a space, a
+ * comma) becomes `*`, which as a glob still matches the real name, so overlaps are still found. Null for an empty path.
+ */
+export function touchPattern(path: string): string | null {
+  const segments = path.trim().replace(/^\.\//, '').split('/').filter(Boolean).map(seg => (seg === '**' ? seg : seg.replace(/[^A-Za-z0-9._@+#:*-]+/g, '*').replace(/\*+/g, '*')));
+  const joined = segments.join('/');
+  return segments.length === 0 || /^[*/]+$/.test(joined) ? null : joined.slice(0, 100);
+}
+
+/**
+ * The paths as at most `max` patterns: sanitised, without repeats, and when there are too many the deepest folders are
+ * folded into `folder/**` until they fit. A long list of real files becomes a short list of the areas they are in.
+ */
+export function compactTouches(paths: string[], max: number = MAX_TOUCHES): string[] {
+  let items = [...new Set(paths.map(touchPattern).filter((p): p is string => p !== null))];
+  const covered = (list: string[]): string[] => list.filter(p => !list.some(q => q !== p && q.endsWith('/**') && p.startsWith(q.slice(0, -2))));
+  items = covered(items);
+  for (let depth = Math.max(0, ...items.map(p => p.split('/').length)) - 1; items.length > max && depth >= 1; depth--) {
+    items = covered([...new Set(items.map(p => { const s = p.split('/'); return s.length > depth ? `${s.slice(0, depth).join('/')}/**` : p; }))]);
+  }
+  return items.slice(0, max);
+}
+
 // ---- liveness and conflicts ------------------------------------------------------------------------------------------
 
 export interface GitFacts {
   /** The branch the entry names: whether it exists on the remote and when its newest commit was made. */
   branch?: { exists: boolean; lastCommit?: Date };
+  /** The files the branch really changes against the default branch (git's answer, not the agent's claim). */
+  files?: string[];
   /** The pull request the entry names, or the one found for its branch. */
   pr?: { state: 'open' | 'closed' | 'merged' };
 }

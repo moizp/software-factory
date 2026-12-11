@@ -56,6 +56,12 @@ export const githubBoardApi: BoardApi = {
       return /404|Not Found|Branch not found/i.test(stderrOf(e)) ? { exists: false } : undefined;
     }
   },
+  branchFiles(branch): string[] | undefined {
+    try {
+      const out = gh(['api', `repos/${repo()}/compare/${process.env.NOTICE_BASE || 'main'}...${branch}`, '--jq', '.files[].filename']);
+      return out.split('\n').filter(Boolean);
+    } catch { return undefined; }
+  },
   prFact(pr, branch): GitFacts['pr'] | undefined {
     try {
       const state = pr !== undefined

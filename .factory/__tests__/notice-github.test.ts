@@ -79,6 +79,18 @@ describe('the notice board over gh', () => {
     expect(githubBoardApi.branchFact('feature/gone')).toEqual({ exists: false });
     expect(githubBoardApi.branchFact('feature/limited')).toBeUndefined();
   });
+  it('lists the files a branch changes against the default branch, or says nothing when GitHub cannot', () => {
+    const g = fakeGh({
+      'compare/main...feature/a': `printf 'src/a.ts\\nsrc/b.ts\\n'`,
+      'compare/main...feature/gone': 'echo "gh: Not Found (HTTP 404)" >&2; exit 1',
+      'compare/develop...feature/a': `echo docs/x.md`
+    });
+    use(g);
+    expect(githubBoardApi.branchFiles!('feature/a')).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(githubBoardApi.branchFiles!('feature/gone')).toBeUndefined();
+    process.env.NOTICE_BASE = 'develop';
+    expect(githubBoardApi.branchFiles!('feature/a')).toEqual(['docs/x.md']);
+  });
   it('reads a pull request by number or by branch, and gives no answer for anything else', () => {
     const g = fakeGh({
       'pr view 1': `echo '{"state":"MERGED"}'`, 'pr view 2': `echo '{"state":"OPEN"}'`, 'pr view 3': `echo '{"state":"CLOSED"}'`, 'pr view 4': 'echo "no" >&2; exit 1',

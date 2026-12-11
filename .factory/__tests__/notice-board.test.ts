@@ -25,7 +25,7 @@ describe('an entry on the board', () => {
     expect(entryProblem(entry({ phase: 'a-->b' }))).toContain('phase');
     expect(entryProblem(entry({ waitingOn: 'x"y' }))).toContain('waiting_on');
     expect(entryProblem(entry({ touches: ['a,b'] }))).toContain('touches');
-    expect(entryProblem(entry({ touches: Array.from({ length: 13 }, (_, i) => `f${i}`) }))).toContain('more than 12');
+    expect(entryProblem(entry({ touches: Array.from({ length: 41 }, (_, i) => `f${i}`) }))).toContain('more than 40');
     expect(entryProblem(entry({ lane: 'x' as never }))).toContain('lane');
     expect(entryProblem(entry({ state: 'x' as never }))).toContain('state');
     expect(entryProblem(entry({ task: 0 }))).toContain('task');

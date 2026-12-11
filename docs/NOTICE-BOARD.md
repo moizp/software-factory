@@ -35,9 +35,9 @@ the sweep          each row checked against its branch and PR; what git says is 
 Planning the invoice total
 ```
 
-`touches` is the point of the board for agents working at once: the paths or globs an agent expects to change. Two runs touching the same files, or claiming the same task, are flagged to both and to a person, never silently let through. `waiting_on` is a person, `ci` or another run id, so a stuck run is visible.
+`touches` is the point of the board for agents working at once: the paths or globs a run expects to change. For a workflow run it is filled when the plan is through (approved, or approval is off) from the plan's files, and every sweep adds the files the run's branch really changes against the default branch (`NOTICE_BASE`, default `main`): the claim, plus what git shows. When a plan is put to a person for approval, the summary says which other runs are on its files, so the clash is settled before anything is built; the architect is also handed what the other runs are doing (`noticeBoard`, only when someone else is working). Two runs touching the same files, or claiming the same task, are flagged to both and to a person, never silently let through. `waiting_on` is a person, `ci` or another run id, so a stuck run is visible.
 
-Values are limited to letters, digits and `. _ / @ + # : * -`, with no spaces, so nothing can close the comment or start another one; the one line of text is cut to 200 characters with any marker taken out.
+`touches` holds up to 40 patterns. A path with a character a marker cannot carry (a SvelteKit `(group)` or `[id]` folder) is written with `*` for it, which as a glob still matches the real name; more than 40 files are folded into folders (`src/lib/part1/**`). Values are limited to letters, digits and `. _ / @ + # : * -`, with no spaces, so nothing can close the comment or start another one; the one line of text is cut to 200 characters with any marker taken out.
 
 ## In a workflow run
 

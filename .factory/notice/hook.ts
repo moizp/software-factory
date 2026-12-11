@@ -1,6 +1,6 @@
-import { LANES, NoticeLane, RUN_ID } from './board';
+import { LANES, NoticeLane, RUN_ID, boardForAgents, compactTouches, conflictsFor } from './board';
 import { githubBoardApi } from './github';
-import { BoardApi, join, leave } from './service';
+import { BoardApi, join, leave, readBoard } from './service';
 
 /**
  * How the orchestrator uses the notice board. The pipeline agents have no tools, so the orchestrator does the board's
@@ -19,6 +19,12 @@ export interface NoticeHook {
   phase(info: { phase: string; waitingOn?: string }): void;
   /** The run stopped. */
   end(): void;
+  /** The files the run will change, from its approved plan: the row's claim. */
+  claim(files: string[]): void;
+  /** The other runs that touch any of these files, for the person approving a plan. Empty when the board cannot be read. */
+  conflicts(files: string[]): Array<{ run: string; paths: string[] }>;
+  /** What the other runs are doing, as a short list for an agent's input. Empty when the board cannot be read. */
+  others(): Array<Record<string, unknown>>;
 }
 
 /** The run id: the one the lease carries when the run is a lane job (`RUN_ID`), otherwise the workflow's own id. */
@@ -39,7 +45,10 @@ export function createNoticeHook(api: BoardApi, o: { run: string; lane?: NoticeL
   return {
     start: info => safely('joining', () => { join(api, o.run, { lane: o.lane ?? 'local', state: 'working', phase: info.phase, summary: `stage ${info.phase}`, ...(info.task !== undefined ? { task: info.task } : {}) }, now()); }),
     phase: info => safely('updating', () => { join(api, o.run, { phase: info.phase, state: info.waitingOn ? 'waiting' : 'working', waitingOn: info.waitingOn ?? '', summary: info.waitingOn ? `waiting for ${info.waitingOn} at ${info.phase}` : `stage ${info.phase}` }, now()); }),
-    end: () => safely('leaving', () => { leave(api, o.run); })
+    end: () => safely('leaving', () => { leave(api, o.run); }),
+    claim: files => safely('claiming files', () => { join(api, o.run, { touches: compactTouches(files) }, now()); }),
+    conflicts: files => { let out: Array<{ run: string; paths: string[] }> = []; safely('reading the board', () => { out = conflictsFor(o.run, compactTouches(files), readBoard(api).entries.map(e => e.entry)); }); return out; },
+    others: () => { let out: Array<Record<string, unknown>> = []; safely('reading the board', () => { out = boardForAgents(readBoard(api).entries.map(e => e.entry), o.run, now()); }); return out; }
   };
 }
 

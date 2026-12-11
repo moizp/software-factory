@@ -12,7 +12,7 @@ import { estimateTokens } from './prompts';
 /** Stable, widely shared parts first; parts that change between calls last. */
 export const CONTEXT_ORDER = [
   'brief', 'mission', 'character', 'lookfeel', 'stack', 'ui_rules', 'language', 'domain_model', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'architectOutput', 'builderOutputs', 'testerOutput',
-  'allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'humanAnswers'
+  'allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'noticeBoard', 'humanAnswers'
 ];
 
 /**

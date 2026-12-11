@@ -1,4 +1,4 @@
-import { GitFacts, NoticeEntry, NoticeLane, NoticeMessage, NoticeState, RUN_ID, STALE_AFTER_MINUTES, Flag, conflictsFor, entryProblem, minutesSince, parseEntry, parseMessage, reconcile, renderBoard, renderEntry, renderMessage, trustedAuthor } from './board';
+import { GitFacts, compactTouches, NoticeEntry, NoticeLane, NoticeMessage, NoticeState, RUN_ID, STALE_AFTER_MINUTES, Flag, conflictsFor, entryProblem, minutesSince, parseEntry, parseMessage, reconcile, renderBoard, renderEntry, renderMessage, trustedAuthor } from './board';
 
 /**
  * What an agent does with the notice board: join (and keep updating its row), leave, say something to another run,
@@ -20,6 +20,8 @@ export interface BoardApi {
   /** Undefined when GitHub could not say (a rate limit, a network error): that is no evidence either way. */
   branchFact(branch: string): GitFacts['branch'] | undefined;
   prFact(pr: number | undefined, branch: string | undefined): GitFacts['pr'] | undefined;
+  /** The files the branch changes against the default branch. Undefined when GitHub could not say. */
+  branchFiles?(branch: string): string[] | undefined;
 }
 
 export interface Board {
@@ -141,24 +143,47 @@ export function inbox(api: BoardApi, run: string, ack: boolean): NoticeMessage[]
   return mine.map(m => m.message);
 }
 
-export interface SweepReport { removed: Array<{ run: string; reason: string }>; flags: Flag[]; messagesRemoved: number; live: number; ignored: number }
+export interface SweepReport { removed: Array<{ run: string; reason: string }>; flags: Flag[]; messagesRemoved: number; live: number; ignored: number; touchesRefreshed: number }
 
 /**
  * Checks every row against its branch and pull request, removes what git says is over, deletes messages that are old or
  * addressed to a run that is gone, and rewrites the issue body as a snapshot. Git wins; a fact GitHub could not give is
  * no evidence, so nothing is removed on a failed lookup alone.
+ *
+ * It also brings each live row's `touches` up to what its branch really changes: the files an agent claimed, plus the files
+ * git shows, folded into folders when there are too many. The beat is not touched: only the agent says it is alive.
  */
 export function sweep(api: BoardApi, now: Date, staleAfter: number = STALE_AFTER_MINUTES, messageMaxHours = 24): SweepReport {
   const board = readBoard(api);
   const facts: Record<string, GitFacts> = {};
   for (const { entry } of board.entries) {
     const f: GitFacts = {};
-    if (entry.branch) { const b = api.branchFact(entry.branch); if (b) f.branch = b; }
+    if (entry.branch) {
+      const b = api.branchFact(entry.branch);
+      if (b) f.branch = b;
+      if (b?.exists && api.branchFiles) { const files = api.branchFiles(entry.branch); if (files) f.files = files; }
+    }
     if (entry.pr !== undefined || entry.branch) { const p = api.prFact(entry.pr, entry.branch); if (p) f.pr = p; }
     facts[entry.run] = f;
   }
-  const result = reconcile(board.entries.map(e => e.entry), facts, now, staleAfter);
+  // what git shows is folded into each row's claim before the rows are compared with each other
+  const refreshed = new Map<number, NoticeEntry>();
+  const entries = board.entries.map(({ entry, commentId }) => {
+    const actual = facts[entry.run]?.files;
+    if (!actual || actual.length === 0) return entry;
+    const touches = compactTouches([...entry.touches, ...actual]);
+    if (touches.length === entry.touches.length && touches.every((t, i) => t === entry.touches[i])) return entry;
+    const next = { ...entry, touches };
+    refreshed.set(commentId, next);
+    return next;
+  });
+  const result = reconcile(entries, facts, now, staleAfter);
   const removedRuns = new Set(result.remove.map(r => r.run));
+  let touchesRefreshed = 0;
+  for (const [commentId, entry] of refreshed) {
+    if (removedRuns.has(entry.run)) continue;
+    try { api.editComment(commentId, renderEntry(entry)); touchesRefreshed++; } catch { /* the row keeps what it had */ }
+  }
   for (const e of board.entries) if (removedRuns.has(e.entry.run)) api.deleteComment(e.commentId);
   const liveRuns = new Set(result.live.map(e => e.run));
   let messagesRemoved = 0;
@@ -167,5 +192,5 @@ export function sweep(api: BoardApi, now: Date, staleAfter: number = STALE_AFTER
     if (old || !liveRuns.has(m.message.to)) { api.deleteComment(m.commentId); messagesRemoved++; }
   }
   api.setBody(board.issue, renderBoard(result.live, result.flags, now));
-  return { removed: result.remove, flags: result.flags, messagesRemoved, live: result.live.length, ignored: board.ignored };
+  return { removed: result.remove, flags: result.flags, messagesRemoved, live: result.live.length, ignored: board.ignored, touchesRefreshed };
 }

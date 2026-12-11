@@ -102,7 +102,7 @@ export function run(argv: string[], api: BoardApi, env: NodeJS.ProcessEnv, out: 
       const r = sweep(api, now);
       for (const x of r.removed) out(`removed ${x.run}: ${x.reason}`);
       for (const f of r.flags) out(`look at: ${f.message}`);
-      out(`${r.live} on the board, ${r.removed.length} removed, ${r.messagesRemoved} message(s) removed${r.ignored ? `, ${r.ignored} comment(s) ignored` : ''}`);
+      out(`${r.live} on the board, ${r.removed.length} removed, ${r.messagesRemoved} message(s) removed${r.touchesRefreshed ? `, ${r.touchesRefreshed} row(s) updated from git` : ''}${r.ignored ? `, ${r.ignored} comment(s) ignored` : ''}`);
       return 0;
     }
     default:

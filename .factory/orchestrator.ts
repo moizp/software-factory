@@ -29,7 +29,7 @@ import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
 import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
 import {
   PLAN_INTENT, PLAN_PHASE, automatedChecks, builtPaths, consumePlanChanges, parsePlan, planDeviations, planReview,
-  renderDeviations, renderPlanSummary
+  renderDeviations, renderPlanSummary, planFiles
 } from './plan';
 import { FailureMarker, addUsage, classifyFailure, maxRepairs, trimProblem, withRepair } from './repair';
 import { Policy, Decision, evaluatePolicy, loadPolicy } from './policy-engine';
@@ -479,7 +479,7 @@ export class FactoryOrchestrator {
     const exchange = newExchange(PLAN_PHASE, {
       intent: PLAN_INTENT,
       question: 'Approve this implementation plan, or say what should change? Answer "approve" to start the build.',
-      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state)),
+      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state), this.notice ? this.notice.conflicts(planFiles(plan.plan)) : undefined),
       urgency: 'medium',
       format: 'free_text'
     }, state.humanRequests);
@@ -907,6 +907,12 @@ export class FactoryOrchestrator {
         return state;
       }
 
+      // The plan is through (approved, or approval is off): its files are what this run now says it will change
+      if ((stage.agents as string[]).includes(PLAN_PHASE) && this.notice) {
+        const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
+        if (plan.ok) this.notice.claim(planFiles(plan.plan));
+      }
+
       if (options.until && (stage.agents as string[]).includes(options.until)) {
         state = addNote(state, `Stopped after ${options.until} (--until). Continue with: factory retry ${state.id}`);
         state.status = 'paused';
@@ -1163,6 +1169,10 @@ export class FactoryOrchestrator {
     const concept = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
     const designConcept = concept ? { designConcept: concept } : {};
 
+    // ... and the architect is told what the other runs are doing, so it does not plan into their files
+    const others = agent === 'software-architect' ? this.notice?.others() ?? [] : [];
+    const noticeBoard = others.length ? { noticeBoard: others } : {};
+
     switch (agent) {
       case 'alignment':
         return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...mission, ...language, ...domain };
@@ -1171,7 +1181,7 @@ export class FactoryOrchestrator {
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':
-        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...stack, ...mission, ...language, ...domain };
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...noticeBoard, ...stack, ...mission, ...language, ...domain };
       case 'backend-engineer':
         return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language, ...domain };
       case 'infrastructure-engineer':

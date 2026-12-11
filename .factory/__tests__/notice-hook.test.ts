@@ -113,7 +113,14 @@ describe('the orchestrator and the board', () => {
   const invoker = (async (_s: any, agent: string) => ({ phase: agent, valid: true, ...stubPayload(agent), usage })) as any;
   const recorder = () => {
     const calls: string[] = [];
-    const hook = { start: (i: { task?: number; phase: string }) => calls.push(`start ${i.phase}${i.task !== undefined ? ` #${i.task}` : ''}`), phase: (i: { phase: string }) => calls.push(`phase ${i.phase}`), end: () => calls.push('end') };
+    const hook = {
+      start: (i: { task?: number; phase: string }) => { calls.push(`start ${i.phase}${i.task !== undefined ? ` #${i.task}` : ''}`); },
+      phase: (i: { phase: string }) => { calls.push(`phase ${i.phase}`); },
+      end: () => { calls.push('end'); },
+      claim: (files: string[]) => { calls.push(`claim ${files.length}`); },
+      conflicts: () => [] as Array<{ run: string; paths: string[] }>,
+      others: () => [] as Array<Record<string, unknown>>
+    };
     return { calls, make: () => hook };
   };
   beforeEach(() => { process.env.FACTORY_IGNORE_WIP = '1'; });
@@ -122,7 +129,7 @@ describe('the orchestrator and the board', () => {
   it('joins at the start, updates the phase at each stage, and leaves at the end', async () => {
     const r = recorder();
     await new FactoryOrchestrator(invoker, false, undefined, retryConfig, r.make).executeWorkflow('Build', 12, {}, undefined, { until: 'software-architect' });
-    expect(r.calls).toEqual(['start requirements #12', 'phase requirements', 'phase analysis', 'phase architecture', 'end']);
+    expect(r.calls).toEqual(['start requirements #12', 'phase requirements', 'phase analysis', 'phase architecture', 'claim 1', 'end']);
   });
   it('leaves when the run pauses for a person, and joins again when it resumes', async () => {
     const r = recorder();
@@ -139,7 +146,7 @@ describe('the orchestrator and the board', () => {
     const r = recorder();
     await new FactoryOrchestrator(failing, false, undefined, { maxRetries: 1, backoffMs: 1 }, r.make).executeWorkflow('Build').catch(() => undefined);
     expect(r.calls[r.calls.length - 1]).toBe('end');
-    const thrower = () => ({ start: () => { throw new Error('boom'); }, phase: () => { throw new Error('boom'); }, end: () => { throw new Error('boom'); } });
+    const thrower = () => ({ start: () => { throw new Error('boom'); }, phase: () => { throw new Error('boom'); }, end: () => { throw new Error('boom'); }, claim: () => { throw new Error('boom'); }, conflicts: () => { throw new Error('boom'); }, others: () => { throw new Error('boom'); } });
     // a hook from createNoticeHook never throws; one written badly still must not be trusted with the run
     const state = await new FactoryOrchestrator(invoker, false, undefined, retryConfig, createNoticeHookThatWraps(thrower)).executeWorkflow('Build', undefined, {}, undefined, { until: 'analyzer' }).catch((e: Error) => e);
     expect(state instanceof Error).toBe(false);
@@ -151,6 +158,6 @@ describe('the orchestrator and the board', () => {
 });
 
 /** The orchestrator calls the hook it is given; this wraps a throwing one the way `createNoticeHook` wraps the board. */
-function createNoticeHookThatWraps(make: () => { start: () => void; phase: () => void; end: () => void }) {
-  return () => { const h = make(); const safe = (fn: () => void) => () => { try { fn(); } catch { /* a board failure is not a run failure */ } }; return { start: safe(h.start), phase: safe(h.phase), end: safe(h.end) }; };
+function createNoticeHookThatWraps(make: () => { start: () => void; phase: () => void; end: () => void; claim: () => void; conflicts: () => never[]; others: () => never[] }) {
+  return () => { const h = make(); const safe = (fn: () => void) => () => { try { fn(); } catch { /* a board failure is not a run failure */ } }; return { start: safe(h.start), phase: safe(h.phase), end: safe(h.end), claim: safe(h.claim), conflicts: () => [] as Array<{ run: string; paths: string[] }>, others: () => [] as Array<Record<string, unknown>> }; };
 }
