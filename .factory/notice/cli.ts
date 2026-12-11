@@ -7,7 +7,7 @@ import { BoardApi, JoinFields, inbox, join, leave, readBoard, say, sweep } from 
  * The notice board (docs/NOTICE-BOARD.md). An agent is addressed by its run id (`--run`, or RUN_ID from the environment).
  *
  *   join   [--lane L] [--state S] [--task N] [--branch B] [--pr N] [--phase P] [--waiting-on W|-] [--touches a,b] [--doing "text"]
- *          put this run on the board, or update its row; run it again as a heartbeat. Prints who else is on its files.
+ *          put this run on the board, or update its row; run it again as a heartbeat. A new row starts with a sweep. Prints who else is on its files.
  *   leave  take this run off the board (its work is done)
  *   list   [--json]   who is working on what, now
  *   say    <run id> "<text>"   leave a message for another run
@@ -67,6 +67,7 @@ export function run(argv: string[], api: BoardApi, env: NodeJS.ProcessEnv, out: 
       };
       for (const k of Object.keys(fields) as Array<keyof JoinFields>) if (fields[k] === undefined) delete fields[k];
       const r = join(api, needRun(), fields, now);
+      for (const x of r.swept?.removed ?? []) out(`tidied up: removed ${x.run} (${x.reason})`);
       out(`${r.created ? 'joined' : 'updated'} the board as ${r.entry.run}`);
       for (const c of r.conflicts) out(`heads up: run ${c.run} also touches ${c.paths.join(', ')}; message it with: board say ${c.run} "<text>"`);
       if (r.sameTask.length) out(`heads up: run ${r.sameTask.join(', ')} has also claimed #${r.entry.task}`);

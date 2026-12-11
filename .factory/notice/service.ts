@@ -69,15 +69,25 @@ export interface JoinResult {
   /** Other runs on the same files or the same task, for the agent to read before it goes on. */
   conflicts: Array<{ run: string; paths: string[] }>;
   sameTask: string[];
+  /** What the tidy-up before a new row removed. Absent for an update, and when the tidy-up could not run. */
+  swept?: SweepReport;
 }
 
 /**
  * Puts the run on the board, or updates its row: what is given changes, what is not stays as it was, and the beat is now.
  * Updating is a heartbeat. `waitingOn: ''` clears what the run was waiting on.
+ *
+ * A new row starts with a sweep, so the heads-up below is about runs that are really there, not ghosts of runs that died.
+ * A heartbeat does not sweep (every agent would then look up every row every few minutes). A sweep that cannot run, for
+ * any reason, does not stop the join.
  */
 export function join(api: BoardApi, run: string, fields: JoinFields, now: Date): JoinResult {
   if (!RUN_ID.test(run)) throw new Error(`"${run}" is not a run id`);
-  const board = readBoard(api);
+  let board = readBoard(api);
+  let swept: SweepReport | undefined;
+  if (!board.entries.some(e => e.entry.run === run)) {
+    try { swept = sweep(api, now); board = readBoard(api); } catch { /* the join goes on without the tidy-up */ }
+  }
   const mine = board.entries.filter(e => e.entry.run === run);
   const previous = mine.length ? mine[mine.length - 1] : null;
   const base: NoticeEntry = previous?.entry ?? { run, lane: 'local', state: 'working', touches: [], summary: '', beat: now };
@@ -101,7 +111,8 @@ export function join(api: BoardApi, run: string, fields: JoinFields, now: Date):
   return {
     commentId, entry, created: !previous,
     conflicts: conflictsFor(run, entry.touches, others),
-    sameTask: entry.task === undefined ? [] : others.filter(o => o.task === entry.task).map(o => o.run)
+    sameTask: entry.task === undefined ? [] : others.filter(o => o.task === entry.task).map(o => o.run),
+    ...(swept ? { swept } : {})
   };
 }
 

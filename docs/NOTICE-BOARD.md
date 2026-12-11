@@ -5,12 +5,12 @@ Where every agent that is working says what it is doing, so the others, and the 
 Branches and pull requests are the truth; the board is what an agent claims. When they disagree, git wins.
 
 ```
-agent starts      join   ─▶ one comment, its run id, what it touches   ─▶ heads up if another run is on the same files or task
+agent starts      join   ─▶ a sweep first, then one comment: its run id, what it touches ─▶ heads up if another run is on the same files or task
 agent works       join   ─▶ the same comment, edited (a heartbeat)
 agent has news    say <run id> "text"  ─▶ a message comment for that run
 agent reads       inbox --ack          ─▶ its messages, deleted once read
 agent is done     leave  ─▶ its comment is deleted
-a sweep           sweep  ─▶ each row checked against its branch and PR; what git says is over is removed
+the sweep          each row checked against its branch and PR; what git says is over is removed. It runs when a new row is added, and by hand
 ```
 
 ## The commands
@@ -19,7 +19,7 @@ a sweep           sweep  ─▶ each row checked against its branch and PR; what
 
 | Command | What it does |
 |---|---|
-| `join [--lane short\|long\|burst\|local] [--state working\|waiting\|blocked] [--task N] [--branch B] [--pr N] [--phase P] [--waiting-on W\|-] [--touches a,b] [--doing "text"]` | Puts the run on the board, or updates its one row. What is given changes, the rest stays, the beat is now. Prints who else is on its files or its task. `--waiting-on -` clears it. |
+| `join [--lane short\|long\|burst\|local] [--state working\|waiting\|blocked] [--task N] [--branch B] [--pr N] [--phase P] [--waiting-on W\|-] [--touches a,b] [--doing "text"]` | Puts the run on the board, or updates its one row. What is given changes, the rest stays, the beat is now. A new row starts with a sweep, so the heads-up is about runs that are really there; a heartbeat does not sweep, and a sweep that cannot run does not stop the join. Prints who else is on its files or its task. `--waiting-on -` clears it. |
 | `leave` | Deletes the run's row. |
 | `list [--json]` | Who is working on what, now. `--json` is the compact form for an agent's context (`boardForAgents`). |
 | `say <run id> "<text>"` | A message for another run. Refused if that run is not on the board: nobody would read it. |
@@ -38,6 +38,12 @@ Planning the invoice total
 `touches` is the point of the board for agents working at once: the paths or globs an agent expects to change. Two runs touching the same files, or claiming the same task, are flagged to both and to a person, never silently let through. `waiting_on` is a person, `ci` or another run id, so a stuck run is visible.
 
 Values are limited to letters, digits and `. _ / @ + # : * -`, with no spaces, so nothing can close the comment or start another one; the one line of text is cut to 200 characters with any marker taken out.
+
+## In a workflow run
+
+The pipeline agents have no tools, so the orchestrator does the board's work for them (`.factory/notice/hook.ts`): one row per workflow run, added when the run starts (which sweeps), its phase updated at each stage (the heartbeat), and removed when the run stops for any reason, including a pause for a person's answer: a run that waits is not working, and joins again when it resumes. The run id is the lane job's `RUN_ID` (the one the lease carries) or, without one, the workflow id. The row says the stage and the task, never the brief, which can be private.
+
+It is on by default where there is a repository and a token (`GITHUB_REPOSITORY` and `GH_TOKEN` or `GITHUB_TOKEN`: the cloud lanes) and off elsewhere; `FACTORY_NOTICE_BOARD=1|0` decides. The board never stops a run: a failure is warned about once and the run goes on without it.
 
 ## Git wins
 
@@ -59,7 +65,7 @@ The board issue is readable by anyone, and anyone who can comment could post a f
 ## Not built yet
 
 - **Not run against GitHub.** The command lines are tested against a stand-in `gh`. Unverified: that the account the agents run as may comment on a locked issue (the lock is best effort), and the rate-limit cost of a heartbeat every few minutes from every agent.
-- **The lanes do not call it yet.** `run-pipeline.sh` should `join` at the start, repeat it with its heartbeat and `leave` at the end, and `change-cli.ts` should do the same for a change run. Both are small; the first is a shell change in a protected path.
-- **No scheduled sweep.** `sweep` runs by hand. A step in the daily sweep workflow is too slow for a 45 minute threshold; a run every 15 minutes, or a sweep at the start of every `join`, is the next decision. Workflows are protected paths, so a person merges that change.
+- **`factory change` does not join yet.** The pipeline does (through the orchestrator); a change run (`change-cli.ts`) should too.
+- **No scheduled sweep, by decision.** The sweep runs when a new row is added, and by hand. A scheduled sweep would use hosted-runner minutes for a board that only matters while agents are active. If every agent dies and nobody starts another, old rows stay until the next one joins; each shows how long since its last beat.
 - **Pipeline agents do not see the board.** They run without tools and see only their context pack. `boardForAgents` returns what each should be told about the others; adding it as an input in their contracts (`inputs` in `pipeline.ts`) and in `context.ts` is the next step.
 - **Presence and messages only.** Nothing here assigns work or stops an agent; the issue labels (`agent:ready`, `agent:working`) and the router still do that.
