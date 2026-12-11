@@ -23,12 +23,14 @@ import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
 import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { messageForAgent, MAX_MESSAGE } from './notice/board';
+import { NoticeHook, noticeHookFor } from './notice/hook';
 import { wikiDraftsDir } from './paths';
 import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
 import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
 import {
   PLAN_INTENT, PLAN_PHASE, automatedChecks, builtPaths, consumePlanChanges, parsePlan, planDeviations, planReview,
-  renderDeviations, renderPlanSummary
+  renderDeviations, renderPlanSummary, planFiles
 } from './plan';
 import { FailureMarker, addUsage, classifyFailure, maxRepairs, trimProblem, withRepair } from './repair';
 import { Policy, Decision, evaluatePolicy, loadPolicy } from './policy-engine';
@@ -49,6 +51,8 @@ interface AgentResponse {
   failure?: FailureMarker;
   /** A typed question for a person; honoured only together with valid: false. */
   needs_human?: unknown;
+  /** Messages for other runs, posted on their pull request or issue by the orchestrator (the agent has no tools). */
+  board_messages?: unknown;
 }
 
 type AgentInvoker = (
@@ -98,7 +102,14 @@ export class FactoryOrchestrator {
   /** Notes about shortened inputs, added to the workflow state after the stage that used them. */
   private contextNotes: string[] = [];
 
-  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>) {
+  /** The notice board, for the run in progress. Null when the board is off. */
+  private notice: NoticeHook | null = null;
+  /** What other runs said to this one, read before the stage in progress and deleted once the stage has seen it. */
+  private mail: { messages: Parameters<typeof messageForAgent>[0][]; ack(): void } | null = null;
+  private noticeFor: (workflowId: string) => NoticeHook | null;
+
+  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>, noticeFor?: (workflowId: string) => NoticeHook | null) {
+    this.noticeFor = noticeFor ?? (id => noticeHookFor(id, process.env, m => this.logger.warn(m)));
     this.invokeAgent = invokeAgent;
     this.verbose = verbose;
     try {
@@ -200,6 +211,7 @@ export class FactoryOrchestrator {
 
       const verdict = classifyFailure(response, validationError);
       if (verdict.kind !== 'repairable') {
+        if (validationError === null) this.sendBoardMessages(response, agentName);
         return { response, validationError, attempts };
       }
       if (attempts > allowed) {
@@ -209,6 +221,19 @@ export class FactoryOrchestrator {
       this.logger.warn(`Phase ${phase}: reply rejected (${trimProblem(verdict.problem, 160)}). Asking again (${attempts}/${allowed}).`);
       current = withRepair(input, attempts, verdict.problem);
     }
+  }
+
+  /**
+   * Posts the messages an accepted reply asks for. The agent has no tools, so the orchestrator posts them, on the
+   * recipient's pull request or issue. A malformed message is dropped, never a reason to re-ask: a note to another run
+   * is not part of the contract.
+   */
+  private sendBoardMessages(response: AgentResponse, agentName: string): void {
+    const raw = response?.board_messages;
+    if (!this.notice || !Array.isArray(raw)) return;
+    const valid = raw.slice(0, 5).filter((m): m is { to: string; text: string } => !!m && typeof (m as { to?: unknown }).to === 'string' && typeof (m as { text?: unknown }).text === 'string');
+    const sent = valid.length ? this.notice.send(valid.map(m => ({ to: m.to, text: m.text.slice(0, MAX_MESSAGE) }))) : 0;
+    if (raw.length) this.logger.info(`${agentName} asked to send ${raw.length} message(s) to other runs; ${sent} posted`);
   }
 
   /** The agent's question for a person, if it asked one (already checked by invokeAndValidate). */
@@ -473,7 +498,7 @@ export class FactoryOrchestrator {
     const exchange = newExchange(PLAN_PHASE, {
       intent: PLAN_INTENT,
       question: 'Approve this implementation plan, or say what should change? Answer "approve" to start the build.',
-      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state)),
+      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state), this.notice ? this.notice.conflicts(planFiles(plan.plan)) : undefined),
       urgency: 'medium',
       format: 'free_text'
     }, state.humanRequests);
@@ -731,7 +756,14 @@ export class FactoryOrchestrator {
     resumeFrom?: WorkflowState,
     options: { until?: AgentName } = {}
   ): Promise<WorkflowState> {
-    const state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    let state: WorkflowState;
+    try {
+      state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    } finally {
+      // The run is over for now, whatever ended it: a run that waits for a person is not working
+      this.notice?.end();
+      this.notice = null;
+    }
     try {
       saveHandoff(state);
     } catch (error) {
@@ -822,6 +854,9 @@ export class FactoryOrchestrator {
     }
 
     // Execute stages in order; stages already satisfied (resume) are not run again, but the checks after a stage still apply
+    this.notice = this.noticeFor(state.id);
+    this.notice?.start({ ...(state.issueNumber !== undefined ? { task: state.issueNumber } : {}), phase: STAGES[0].id });
+
     for (const stage of STAGES) {
       if (stage.id === 'alignment' && !this.alignmentEnabled(state)) {
         if (!state.notes.some(n => n.includes('Alignment stage skipped'))) state = addNote(state, 'Alignment stage skipped: the architect designs from the requirements and the analysis alone');
@@ -839,6 +874,8 @@ export class FactoryOrchestrator {
           return state;
         }
 
+        this.notice?.phase({ phase: stage.id });
+        this.mail = this.notice?.inbox() ?? null;
         state = stage.mode === 'parallel'
           ? await this.executeParallelPhases(
               state,
@@ -850,6 +887,9 @@ export class FactoryOrchestrator {
               stage.agents[0],
               this.buildInput(state, stage.agents[0])
             );
+        // the stage has seen what was said to this run: it is done
+        this.mail?.ack();
+        this.mail = null;
         state = this.flushContextNotes(state);
         saveWorkflowState(state);
 
@@ -888,6 +928,12 @@ export class FactoryOrchestrator {
         state = this.askForPlanApproval(state);
         saveWorkflowState(state);
         return state;
+      }
+
+      // The plan is through (approved, or approval is off): its files are what this run now says it will change
+      if ((stage.agents as string[]).includes(PLAN_PHASE) && this.notice) {
+        const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
+        if (plan.ok) this.notice.claim(planFiles(plan.plan));
       }
 
       if (options.until && (stage.agents as string[]).includes(options.until)) {
@@ -1110,7 +1156,9 @@ export class FactoryOrchestrator {
   private buildInput(state: WorkflowState, agent: AgentName): Record<string, unknown> {
     const base = this.buildBaseInput(state, agent);
     const humanAnswers = answersFor(state.humanRequests, agent);
-    const { kept, dropped } = restrictToInputs(agent, humanAnswers.length > 0 ? { ...base, humanAnswers } : base);
+    // ... and what other runs said to this one, as untrusted text: every agent of the stage is handed it
+    const messages = this.mail && this.mail.messages.length ? { messages: this.mail.messages.map(messageForAgent) } : {};
+    const { kept, dropped } = restrictToInputs(agent, { ...(humanAnswers.length > 0 ? { ...base, humanAnswers } : base), ...messages });
     if (dropped.length) this.logger.warn(`Input for ${agent} held ${dropped.join(', ')}, which its contract does not list: not handed over`);
     const input = kept;
     // The context pack: fixed key order, and shortened only when over the agent's cap (prompt-budgets.json)
@@ -1146,6 +1194,10 @@ export class FactoryOrchestrator {
     const concept = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
     const designConcept = concept ? { designConcept: concept } : {};
 
+    // ... and the architect is told what the other runs are doing, so it does not plan into their files
+    const others = agent === 'software-architect' ? this.notice?.others() ?? [] : [];
+    const noticeBoard = others.length ? { noticeBoard: others } : {};
+
     switch (agent) {
       case 'alignment':
         return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...mission, ...language, ...domain };
@@ -1154,7 +1206,7 @@ export class FactoryOrchestrator {
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':
-        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...stack, ...mission, ...language, ...domain };
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...noticeBoard, ...stack, ...mission, ...language, ...domain };
       case 'backend-engineer':
         return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language, ...domain };
       case 'infrastructure-engineer':

@@ -377,7 +377,16 @@ export function hasTestFile(files: string[]): boolean {
 }
 
 /** The plan as a person reads it: phases, files and checks. Cut at `maxChars` with a note, never mid-line. */
-export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mission?: Mission, conceptIds?: string[]): string {
+/** Every file the plan's phases list, once each. */
+export function planFiles(plan: ImplementationPlan): string[] {
+  return [...new Set(plan.phases.flatMap(p => p.files))];
+}
+
+/**
+ * `overlaps` is what the notice board says about other runs on the plan's files: undefined when the board was not
+ * consulted (no line), empty when it was and nobody else is on them.
+ */
+export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mission?: Mission, conceptIds?: string[], overlaps?: Array<{ run: string; paths: string[] }>): string {
   const lines: string[] = [];
   plan.phases.forEach((p, i) => {
     lines.push(`${i + 1}. **${p.name}**${p.goal ? `: ${p.goal}` : ''}`);
@@ -401,6 +410,7 @@ export function renderPlanSummary(plan: ImplementationPlan, maxChars = 6000, mis
   lines.push(core + adapters === 0
     ? 'Layers: no module says whether it is core (framework-free shared code) or adapter'
     : `Layers: ${core} core, ${adapters} adapter${plan.modules.length - core - adapters ? `, ${plan.modules.length - core - adapters} not stated` : ''}`);
+  if (overlaps) lines.push(overlaps.length ? `Other runs on these files: ${overlaps.map(o => `run ${o.run} (${o.paths.slice(0, 3).join(', ')}${o.paths.length > 3 ? ', ...' : ''})`).join('; ')}. Agree who goes first, or say so, before this is built` : 'Other runs on these files: none on the notice board');
   lines.push(plan.new_dependencies === undefined
     ? 'New dependencies: not stated'
     : plan.new_dependencies.length

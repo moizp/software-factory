@@ -1,4 +1,5 @@
 import { WorkflowState, PhaseGate, Artifact } from '../state';
+import type { NoticeHook } from '../notice/hook';
 
 export const mockProjectConfig = {
   name: 'Test Project',
@@ -153,3 +154,10 @@ export const retryConfig = {
   maxRetries: 3,
   backoffMs: 100
 };
+
+/** A notice board hook that does nothing, for tests of something else; override what the test looks at. */
+export const quietNotice = (over: Partial<NoticeHook> = {}): NoticeHook => ({
+  start() {}, phase() {}, end() {}, claim() {},
+  conflicts: () => [], others: () => [], send: () => 0, inbox: () => ({ messages: [], ack() {} }),
+  ...over
+});
