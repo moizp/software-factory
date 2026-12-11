@@ -49,6 +49,7 @@
     "wiki": "ts-node .factory/wiki-cli.ts",
     "wiki:check": "ts-node .factory/wiki-cli.ts check",
     "factory:wiki-drafts": "ts-node .factory/wiki-drafts-cli.ts",
+    "factory:board": "ts-node .factory/notice/cli.ts",
     "character:check": "ts-node .factory/character-cli.ts check",
     "lookfeel": "ts-node .factory/lookfeel-cli.ts",
     "lookfeel:check": "ts-node .factory/lookfeel-cli.ts check"
