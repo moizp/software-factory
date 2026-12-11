@@ -10,7 +10,7 @@ import { BoardApi, JoinFields, inbox, join, leave, readBoard, say, sweep } from 
  *          put this run on the board, or update its row; run it again as a heartbeat. A new row starts with a sweep. Prints who else is on its files.
  *   leave  take this run off the board (its work is done)
  *   list   [--json]   who is working on what, now
- *   say    <run id> "<text>"   leave a message for another run
+ *   say    <run id> "<text>"   leave a message for another run, on its pull request (else its issue)
  *   inbox  [--ack]   what was said to this run; --ack deletes the messages once read
  *   sweep  check every row against its branch and pull request, remove what is over, rewrite the issue's snapshot
  *
@@ -88,8 +88,8 @@ export function run(argv: string[], api: BoardApi, env: NodeJS.ProcessEnv, out: 
     case 'say': {
       const [to, ...words] = positional;
       if (!to || words.length === 0) { out('usage: board say <run id> "<text>"'); return 2; }
-      say(api, needRun(), to, words.join(' '), now);
-      out(`left a message for ${to}`);
+      const sent = say(api, needRun(), to, words.join(' '), now);
+      out(`left a message for ${to} on #${sent.issue}`);
       return 0;
     }
     case 'inbox': {

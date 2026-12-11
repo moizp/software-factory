@@ -23,6 +23,7 @@ import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
 import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { messageForAgent, MAX_MESSAGE } from './notice/board';
 import { NoticeHook, noticeHookFor } from './notice/hook';
 import { wikiDraftsDir } from './paths';
 import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
@@ -50,6 +51,8 @@ interface AgentResponse {
   failure?: FailureMarker;
   /** A typed question for a person; honoured only together with valid: false. */
   needs_human?: unknown;
+  /** Messages for other runs, posted on their pull request or issue by the orchestrator (the agent has no tools). */
+  board_messages?: unknown;
 }
 
 type AgentInvoker = (
@@ -101,6 +104,8 @@ export class FactoryOrchestrator {
 
   /** The notice board, for the run in progress. Null when the board is off. */
   private notice: NoticeHook | null = null;
+  /** What other runs said to this one, read before the stage in progress and deleted once the stage has seen it. */
+  private mail: { messages: Parameters<typeof messageForAgent>[0][]; ack(): void } | null = null;
   private noticeFor: (workflowId: string) => NoticeHook | null;
 
   constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>, noticeFor?: (workflowId: string) => NoticeHook | null) {
@@ -206,6 +211,7 @@ export class FactoryOrchestrator {
 
       const verdict = classifyFailure(response, validationError);
       if (verdict.kind !== 'repairable') {
+        if (validationError === null) this.sendBoardMessages(response, agentName);
         return { response, validationError, attempts };
       }
       if (attempts > allowed) {
@@ -215,6 +221,19 @@ export class FactoryOrchestrator {
       this.logger.warn(`Phase ${phase}: reply rejected (${trimProblem(verdict.problem, 160)}). Asking again (${attempts}/${allowed}).`);
       current = withRepair(input, attempts, verdict.problem);
     }
+  }
+
+  /**
+   * Posts the messages an accepted reply asks for. The agent has no tools, so the orchestrator posts them, on the
+   * recipient's pull request or issue. A malformed message is dropped, never a reason to re-ask: a note to another run
+   * is not part of the contract.
+   */
+  private sendBoardMessages(response: AgentResponse, agentName: string): void {
+    const raw = response?.board_messages;
+    if (!this.notice || !Array.isArray(raw)) return;
+    const valid = raw.slice(0, 5).filter((m): m is { to: string; text: string } => !!m && typeof (m as { to?: unknown }).to === 'string' && typeof (m as { text?: unknown }).text === 'string');
+    const sent = valid.length ? this.notice.send(valid.map(m => ({ to: m.to, text: m.text.slice(0, MAX_MESSAGE) }))) : 0;
+    if (raw.length) this.logger.info(`${agentName} asked to send ${raw.length} message(s) to other runs; ${sent} posted`);
   }
 
   /** The agent's question for a person, if it asked one (already checked by invokeAndValidate). */
@@ -856,6 +875,7 @@ export class FactoryOrchestrator {
         }
 
         this.notice?.phase({ phase: stage.id });
+        this.mail = this.notice?.inbox() ?? null;
         state = stage.mode === 'parallel'
           ? await this.executeParallelPhases(
               state,
@@ -867,6 +887,9 @@ export class FactoryOrchestrator {
               stage.agents[0],
               this.buildInput(state, stage.agents[0])
             );
+        // the stage has seen what was said to this run: it is done
+        this.mail?.ack();
+        this.mail = null;
         state = this.flushContextNotes(state);
         saveWorkflowState(state);
 
@@ -1133,7 +1156,9 @@ export class FactoryOrchestrator {
   private buildInput(state: WorkflowState, agent: AgentName): Record<string, unknown> {
     const base = this.buildBaseInput(state, agent);
     const humanAnswers = answersFor(state.humanRequests, agent);
-    const { kept, dropped } = restrictToInputs(agent, humanAnswers.length > 0 ? { ...base, humanAnswers } : base);
+    // ... and what other runs said to this one, as untrusted text: every agent of the stage is handed it
+    const messages = this.mail && this.mail.messages.length ? { messages: this.mail.messages.map(messageForAgent) } : {};
+    const { kept, dropped } = restrictToInputs(agent, { ...(humanAnswers.length > 0 ? { ...base, humanAnswers } : base), ...messages });
     if (dropped.length) this.logger.warn(`Input for ${agent} held ${dropped.join(', ')}, which its contract does not list: not handed over`);
     const input = kept;
     // The context pack: fixed key order, and shortened only when over the agent's cap (prompt-budgets.json)

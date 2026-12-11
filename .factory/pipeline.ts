@@ -19,17 +19,17 @@ export interface AgentContract {
 }
 
 export const AGENT_CONTRACTS = {
-  'product-manager': { requiredPayload: ['product', 'features'], inputs: ['brief', 'mission', 'language', 'domain_model'] },
-  'alignment': { requiredPayload: ['design_concept'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'mission', 'language', 'domain_model'] },
-  'analyzer': { requiredPayload: ['analysis'], inputs: ['brief', 'productManagerOutput', 'stack', 'mission', 'language'] },
-  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'noticeBoard', 'stack', 'mission', 'language', 'domain_model'] },
-  'backend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'language', 'domain_model'] },
-  'frontend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'character', 'lookfeel', 'language', 'domain_model'] },
-  'infrastructure-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack'] },
-  'automation-tester': { requiredPayload: ['test_suite'], inputs: ['builderOutputs', 'architectOutput', 'productManagerOutput', 'stack', 'domain_model'] },
-  'e2e-tester': { requiredPayload: ['test_scenarios'], inputs: ['builderOutputs', 'testerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'domain_model'] },
-  'reviewer': { requiredPayload: ['review'], inputs: ['allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'ui_rules', 'domain_model', 'mission', 'character', 'lookfeel', 'language'] },
-  'customer-support': { requiredPayload: ['documentation'], inputs: ['allArtifacts', 'brief', 'character', 'lookfeel', 'language'] }
+  'product-manager': { requiredPayload: ['product', 'features'], inputs: ['brief', 'mission', 'language', 'domain_model', 'messages'] },
+  'alignment': { requiredPayload: ['design_concept'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'mission', 'language', 'domain_model', 'messages'] },
+  'analyzer': { requiredPayload: ['analysis'], inputs: ['brief', 'productManagerOutput', 'stack', 'mission', 'language', 'messages'] },
+  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'noticeBoard', 'stack', 'mission', 'language', 'domain_model', 'messages'] },
+  'backend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'language', 'domain_model', 'messages'] },
+  'frontend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'character', 'lookfeel', 'language', 'domain_model', 'messages'] },
+  'infrastructure-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'messages'] },
+  'automation-tester': { requiredPayload: ['test_suite'], inputs: ['builderOutputs', 'architectOutput', 'productManagerOutput', 'stack', 'domain_model', 'messages'] },
+  'e2e-tester': { requiredPayload: ['test_scenarios'], inputs: ['builderOutputs', 'testerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'domain_model', 'messages'] },
+  'reviewer': { requiredPayload: ['review'], inputs: ['allArtifacts', 'planCheck', 'modelCheck', 'languageCheck', 'ui_rules', 'domain_model', 'mission', 'character', 'lookfeel', 'language', 'messages'] },
+  'customer-support': { requiredPayload: ['documentation'], inputs: ['allArtifacts', 'brief', 'character', 'lookfeel', 'language', 'messages'] }
 } as const satisfies Record<string, AgentContract>;
 
 export type AgentName = keyof typeof AGENT_CONTRACTS;

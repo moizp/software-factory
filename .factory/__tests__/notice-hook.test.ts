@@ -4,7 +4,7 @@ import { BoardApi, BoardComment, join, readBoard } from '../notice/service';
 import { FactoryOrchestrator } from '../orchestrator';
 import { stubPayload } from '../contracts';
 import { pendingExchange } from '../human';
-import { retryConfig } from './fixtures';
+import { quietNotice, retryConfig } from './fixtures';
 
 function fake(over: Partial<BoardApi> = {}) {
   let next = 100;
@@ -121,7 +121,7 @@ describe('the orchestrator and the board', () => {
       conflicts: () => [] as Array<{ run: string; paths: string[] }>,
       others: () => [] as Array<Record<string, unknown>>
     };
-    return { calls, make: () => hook };
+    return { calls, make: () => quietNotice(hook) };
   };
   beforeEach(() => { process.env.FACTORY_IGNORE_WIP = '1'; });
   afterEach(() => { delete process.env.FACTORY_IGNORE_WIP; });
@@ -159,5 +159,5 @@ describe('the orchestrator and the board', () => {
 
 /** The orchestrator calls the hook it is given; this wraps a throwing one the way `createNoticeHook` wraps the board. */
 function createNoticeHookThatWraps(make: () => { start: () => void; phase: () => void; end: () => void; claim: () => void; conflicts: () => never[]; others: () => never[] }) {
-  return () => { const h = make(); const safe = (fn: () => void) => () => { try { fn(); } catch { /* a board failure is not a run failure */ } }; return { start: safe(h.start), phase: safe(h.phase), end: safe(h.end), claim: safe(h.claim), conflicts: () => [] as Array<{ run: string; paths: string[] }>, others: () => [] as Array<Record<string, unknown>> }; };
+  return () => { const h = make(); const safe = (fn: () => void) => () => { try { fn(); } catch { /* a board failure is not a run failure */ } }; return quietNotice({ start: safe(h.start), phase: safe(h.phase), end: safe(h.end), claim: safe(h.claim) }); };
 }

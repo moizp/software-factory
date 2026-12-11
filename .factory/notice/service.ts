@@ -32,14 +32,19 @@ export interface Board {
   ignored: number;
 }
 
-/** The board as it stands: every believed entry and message. A comment from anyone else is ignored, whatever its marker says. */
-export function readBoard(api: BoardApi): Board {
-  const { number: issue, author: boardAuthor } = api.boardIssue();
+/** Whether a comment's author is believed, remembered per login so a long thread costs one lookup per person. */
+function trustCheck(api: BoardApi, boardAuthor: string): (login: string) => boolean {
   const known = new Map<string, boolean>();
-  const trusted = (login: string): boolean => {
+  return login => {
     if (!known.has(login)) known.set(login, trustedAuthor(login, boardAuthor, l => api.permission(l)));
     return known.get(login)!;
   };
+}
+
+/** The board as it stands: every believed entry and message. A comment from anyone else is ignored, whatever its marker says. */
+export function readBoard(api: BoardApi): Board {
+  const { number: issue, author: boardAuthor } = api.boardIssue();
+  const trusted = trustCheck(api, boardAuthor);
   const board: Board = { issue, entries: [], messages: [], ignored: 0 };
   for (const c of api.listComments(issue)) {
     const entry = parseEntry(c.body);
@@ -126,21 +131,53 @@ export function leave(api: BoardApi, run: string): number {
   return mine.length;
 }
 
-/** Posts a message to a run that is on the board. A message to a run that is not there would never be read, so it is refused. */
-export function say(api: BoardApi, from: string, to: string, text: string, now: Date): number {
+/**
+ * Where a message for a run goes: on its pull request if its row names one, else on its task issue, else on the board
+ * issue. It lands next to the work, where the people reviewing it see it too, and the run reads its own.
+ */
+export function mailboxOf(entry: NoticeEntry, boardIssue: number): number {
+  return entry.pr ?? entry.task ?? boardIssue;
+}
+
+/**
+ * Posts a message to a run that is on the board. A message to a run that is not there would never be read, so it is
+ * refused. Returns the issue or pull request it was posted on.
+ */
+export function say(api: BoardApi, from: string, to: string, text: string, now: Date): { issue: number; commentId: number } {
   const message: NoticeMessage = { to, from, at: now, text };
   const body = renderMessage(message);
   const board = readBoard(api);
-  if (!board.entries.some(e => e.entry.run === to)) throw new Error(`nobody with run id ${to} is on the board`);
-  return api.postComment(board.issue, body);
+  const target = board.entries.filter(e => e.entry.run === to).pop();
+  if (!target) throw new Error(`nobody with run id ${to} is on the board`);
+  const issue = mailboxOf(target.entry, board.issue);
+  return { issue, commentId: api.postComment(issue, body) };
+}
+
+export interface Mail { message: NoticeMessage; commentId: number }
+
+/**
+ * The messages for a run, oldest first, from the board issue and from its own pull request and task issue, each read only
+ * if its author is believed. A message is for the run it is addressed to and nobody else, wherever it was posted.
+ */
+export function readMail(api: BoardApi, run: string): Mail[] {
+  const board = readBoard(api);
+  const mine = board.entries.filter(e => e.entry.run === run).pop()?.entry;
+  const trusted = trustCheck(api, api.boardIssue().author);
+  const mail: Mail[] = board.messages.filter(m => m.message.to === run).map(m => ({ message: m.message, commentId: m.commentId }));
+  for (const issue of [...new Set([mine?.pr, mine?.task].filter((n): n is number => n !== undefined))]) {
+    for (const c of api.listComments(issue)) {
+      const message = parseMessage(c.body);
+      if (message && message.to === run && trusted(c.author) && !mail.some(m => m.commentId === c.id)) mail.push({ message, commentId: c.id });
+    }
+  }
+  return mail.sort((a, b) => a.message.at.getTime() - b.message.at.getTime());
 }
 
 /** What was said to this run, oldest first. With `ack` the messages are deleted once read: they are done. */
 export function inbox(api: BoardApi, run: string, ack: boolean): NoticeMessage[] {
-  const board = readBoard(api);
-  const mine = board.messages.filter(m => m.message.to === run).sort((a, b) => a.message.at.getTime() - b.message.at.getTime());
-  if (ack) for (const m of mine) api.deleteComment(m.commentId);
-  return mine.map(m => m.message);
+  const mail = readMail(api, run);
+  if (ack) for (const m of mail) api.deleteComment(m.commentId);
+  return mail.map(m => m.message);
 }
 
 export interface SweepReport { removed: Array<{ run: string; reason: string }>; flags: Flag[]; messagesRemoved: number; live: number; ignored: number; touchesRefreshed: number }

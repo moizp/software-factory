@@ -7,8 +7,8 @@ Branches and pull requests are the truth; the board is what an agent claims. Whe
 ```
 agent starts      join   ─▶ a sweep first, then one comment: its run id, what it touches ─▶ heads up if another run is on the same files or task
 agent works       join   ─▶ the same comment, edited (a heartbeat)
-agent has news    say <run id> "text"  ─▶ a message comment for that run
-agent reads       inbox --ack          ─▶ its messages, deleted once read
+agent has news    say <run id> "text"  ─▶ a comment on that run's PR (else its issue, else the board)
+agent reads       inbox --ack          ─▶ the messages on its own PR, issue and the board, deleted once read
 agent is done     leave  ─▶ its comment is deleted
 the sweep          each row checked against its branch and PR; what git says is over is removed. It runs when a new row is added, and by hand
 ```
@@ -22,8 +22,8 @@ the sweep          each row checked against its branch and PR; what git says is 
 | `join [--lane short\|long\|burst\|local] [--state working\|waiting\|blocked] [--task N] [--branch B] [--pr N] [--phase P] [--waiting-on W\|-] [--touches a,b] [--doing "text"]` | Puts the run on the board, or updates its one row. What is given changes, the rest stays, the beat is now. A new row starts with a sweep, so the heads-up is about runs that are really there; a heartbeat does not sweep, and a sweep that cannot run does not stop the join. Prints who else is on its files or its task. `--waiting-on -` clears it. |
 | `leave` | Deletes the run's row. |
 | `list [--json]` | Who is working on what, now. `--json` is the compact form for an agent's context (`boardForAgents`). |
-| `say <run id> "<text>"` | A message for another run. Refused if that run is not on the board: nobody would read it. |
-| `inbox [--ack]` | What was said to this run, each message fenced as untrusted data. `--ack` deletes them once read. |
+| `say <run id> "<text>"` | A message for another run, posted where its work is: its pull request if its row names one, else its task issue, else the board issue. The people reviewing that pull request see it too. Refused if the run is not on the board: nobody would read it. |
+| `inbox [--ack]` | What was said to this run, from its own pull request, its task issue and the board issue, oldest first, each fenced as untrusted data. A run reads only its own mailboxes. `--ack` deletes the messages once read. |
 | `sweep` | Checks every row against its branch and pull request, removes what is over, deletes old messages and messages to runs that are gone, and rewrites the issue body as a snapshot. |
 
 ## What a row says
@@ -44,6 +44,18 @@ Planning the invoice total
 The pipeline agents have no tools, so the orchestrator does the board's work for them (`.factory/notice/hook.ts`): one row per workflow run, added when the run starts (which sweeps), its phase updated at each stage (the heartbeat), and removed when the run stops for any reason, including a pause for a person's answer: a run that waits is not working, and joins again when it resumes. The run id is the lane job's `RUN_ID` (the one the lease carries) or, without one, the workflow id. The row says the stage and the task, never the brief, which can be private.
 
 It is on by default where there is a repository and a token (`GITHUB_REPOSITORY` and `GH_TOKEN` or `GITHUB_TOKEN`: the cloud lanes) and off elsewhere; `FACTORY_NOTICE_BOARD=1|0` decides. The board never stops a run: a failure is warned about once and the run goes on without it.
+
+### Messages between agents in a workflow
+
+The pipeline agents have no tools, so they talk through their replies and the orchestrator carries the messages:
+
+```
+stage starts   the orchestrator reads this run's inbox ─▶ every agent of the stage gets "messages" (fenced, untrusted)
+agent replies  "board_messages": [{"to": "<run id>", "text": "..."}]  ─▶ the orchestrator posts it on that run's PR/issue
+stage ends     the messages the stage was handed are deleted
+```
+
+An agent learns run ids from `noticeBoard` (the architect gets it) or from a message's `from`, so any agent can answer one. At most 5 messages of 1000 characters per reply; a malformed one is dropped and never makes the agent re-answer; the key is kept out of the agent's saved output. A message that arrives while a stage is running is read before the next one. If the run dies mid-stage the messages stay and are read again: at least once, never lost.
 
 ## Git wins
 
@@ -69,3 +81,4 @@ The board issue is readable by anyone, and anyone who can comment could post a f
 - **No scheduled sweep, by decision.** The sweep runs when a new row is added, and by hand. A scheduled sweep would use hosted-runner minutes for a board that only matters while agents are active. If every agent dies and nobody starts another, old rows stay until the next one joins; each shows how long since its last beat.
 - **Pipeline agents do not see the board.** They run without tools and see only their context pack. `boardForAgents` returns what each should be told about the others; adding it as an input in their contracts (`inputs` in `pipeline.ts`) and in `context.ts` is the next step.
 - **Presence and messages only.** Nothing here assigns work or stops an agent; the issue labels (`agent:ready`, `agent:working`) and the router still do that.
+- **Messages work, but only the architect can start a conversation**, because only it is told the other run ids (`noticeBoard`). The others can answer. Giving every agent the list is a one-line contract change if it proves useful.

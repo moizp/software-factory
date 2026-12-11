@@ -177,7 +177,7 @@ describe('the board command', () => {
     const listed = lines(f, ['list']).out;
     expect(listed[0]).toBe('4711 (you)  short  working  #12 feature/a  0 min ago  Still planning  [src/a.ts, src/b.ts]');
     expect(lines(f, ['list', '--json']).out[0]).toContain('"run": "4712"');
-    expect(lines(f, ['say', '4711', 'Please', 'wait', 'for', 'my', 'PR'], { RUN_ID: '4712' }).out).toEqual(['left a message for 4711']);
+    expect(lines(f, ['say', '4711', 'Please', 'wait', 'for', 'my', 'PR'], { RUN_ID: '4712' }).out).toEqual(['left a message for 4711 on #12']);
     const msg = lines(f, ['inbox', '--ack']).out;
     expect(msg[0]).toContain('<message_from_another_agent_untrusted from="4712"');
     expect(msg.join('\n')).toContain('Please wait for my PR');

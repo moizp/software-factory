@@ -1,6 +1,6 @@
-import { LANES, NoticeLane, RUN_ID, boardForAgents, compactTouches, conflictsFor } from './board';
+import { LANES, NoticeLane, NoticeMessage, RUN_ID, boardForAgents, compactTouches, conflictsFor } from './board';
 import { githubBoardApi } from './github';
-import { BoardApi, join, leave, readBoard } from './service';
+import { BoardApi, join, leave, readBoard, readMail, say } from './service';
 
 /**
  * How the orchestrator uses the notice board. The pipeline agents have no tools, so the orchestrator does the board's
@@ -25,6 +25,10 @@ export interface NoticeHook {
   conflicts(files: string[]): Array<{ run: string; paths: string[] }>;
   /** What the other runs are doing, as a short list for an agent's input. Empty when the board cannot be read. */
   others(): Array<Record<string, unknown>>;
+  /** Posts messages from the run's agents to other runs. Returns how many were posted; one that cannot be is skipped. */
+  send(messages: Array<{ to: string; text: string }>): number;
+  /** What other runs said to this one. `ack` deletes them: call it once the agents have been handed them. */
+  inbox(): { messages: NoticeMessage[]; ack(): void };
 }
 
 /** The run id: the one the lease carries when the run is a lane job (`RUN_ID`), otherwise the workflow's own id. */
@@ -48,7 +52,17 @@ export function createNoticeHook(api: BoardApi, o: { run: string; lane?: NoticeL
     end: () => safely('leaving', () => { leave(api, o.run); }),
     claim: files => safely('claiming files', () => { join(api, o.run, { touches: compactTouches(files) }, now()); }),
     conflicts: files => { let out: Array<{ run: string; paths: string[] }> = []; safely('reading the board', () => { out = conflictsFor(o.run, compactTouches(files), readBoard(api).entries.map(e => e.entry)); }); return out; },
-    others: () => { let out: Array<Record<string, unknown>> = []; safely('reading the board', () => { out = boardForAgents(readBoard(api).entries.map(e => e.entry), o.run, now()); }); return out; }
+    others: () => { let out: Array<Record<string, unknown>> = []; safely('reading the board', () => { out = boardForAgents(readBoard(api).entries.map(e => e.entry), o.run, now()); }); return out; },
+    send: messages => {
+      let posted = 0;
+      for (const m of messages) safely('sending a message', () => { say(api, o.run, m.to, m.text, now()); posted++; });
+      return posted;
+    },
+    inbox: () => {
+      let mail: ReturnType<typeof readMail> = [];
+      safely('reading messages', () => { mail = readMail(api, o.run); });
+      return { messages: mail.map(m => m.message), ack: () => safely('clearing messages', () => { for (const m of mail) api.deleteComment(m.commentId); }) };
+    }
   };
 }
 

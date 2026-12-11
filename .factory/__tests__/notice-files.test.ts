@@ -6,7 +6,7 @@ import { pendingExchange, recordAnswer } from '../human';
 import { FactoryOrchestrator } from '../orchestrator';
 import { planFiles, renderPlanSummary, stubPlan } from '../plan';
 import { loadWorkflowState, saveWorkflowState } from '../state';
-import { retryConfig } from './fixtures';
+import { quietNotice, retryConfig } from './fixtures';
 
 const NOW = new Date('2026-12-11T12:00:00Z');
 const ago = (m: number): Date => new Date(NOW.getTime() - m * 60_000);
@@ -134,7 +134,7 @@ describe('the orchestrator and the files', () => {
     const inputs: Record<string, Record<string, unknown>> = {};
     const invoker = (async (_s: any, agent: string, input: Record<string, unknown>) => { inputs[agent] = input; return { phase: agent, valid: true, ...stubPayload(agent), usage }; }) as any;
     const hook = { start: () => {}, phase: () => {}, end: () => {}, claim: (f: string[]) => { events.push(`claim ${f.join(',')}`); }, conflicts: (f: string[]) => { events.push(`conflicts ${f.join(',')}`); return conflicts; }, others: () => others };
-    return { events, inputs, make: () => new FactoryOrchestrator(invoker, false, undefined, retryConfig, () => hook) };
+    return { events, inputs, make: () => new FactoryOrchestrator(invoker, false, undefined, retryConfig, () => quietNotice(hook)) };
   };
 
   it('shows the approver the overlap, claims the files only once the plan is approved, and tells the architect about the others', async () => {

@@ -12,7 +12,7 @@ import { parsePlan, stubPlan } from './plan';
 
 /** Keys that belong to the envelope, not to an agent's payload. */
 const ENVELOPE_KEYS = new Set([
-  'phase', 'valid', 'error', 'blockers', 'next_inputs', 'output', 'artifacts', 'usage', 'failure', 'needs_human'
+  'phase', 'valid', 'error', 'blockers', 'next_inputs', 'output', 'artifacts', 'usage', 'failure', 'needs_human', 'board_messages'
 ]);
 
 const ajv = new Ajv({ allErrors: true, strict: false });
