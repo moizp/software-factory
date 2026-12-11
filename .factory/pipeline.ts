@@ -22,7 +22,7 @@ export const AGENT_CONTRACTS = {
   'product-manager': { requiredPayload: ['product', 'features'], inputs: ['brief', 'mission', 'language', 'domain_model'] },
   'alignment': { requiredPayload: ['design_concept'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'mission', 'language', 'domain_model'] },
   'analyzer': { requiredPayload: ['analysis'], inputs: ['brief', 'productManagerOutput', 'stack', 'mission', 'language'] },
-  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'stack', 'mission', 'language', 'domain_model'] },
+  'software-architect': { requiredPayload: ['architecture', 'api_specification', 'implementation_plan'], inputs: ['brief', 'productManagerOutput', 'analyzerOutput', 'designConcept', 'noticeBoard', 'stack', 'mission', 'language', 'domain_model'] },
   'backend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'language', 'domain_model'] },
   'frontend-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack', 'ui_rules', 'character', 'lookfeel', 'language', 'domain_model'] },
   'infrastructure-engineer': { requiredPayload: ['generated_files'], inputs: ['architectOutput', 'analyzerOutput', 'productManagerOutput', 'stack'] },

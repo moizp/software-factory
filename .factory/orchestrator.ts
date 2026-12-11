@@ -23,12 +23,13 @@ import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
 import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { NoticeHook, noticeHookFor } from './notice/hook';
 import { wikiDraftsDir } from './paths';
 import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
 import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
 import {
   PLAN_INTENT, PLAN_PHASE, automatedChecks, builtPaths, consumePlanChanges, parsePlan, planDeviations, planReview,
-  renderDeviations, renderPlanSummary
+  renderDeviations, renderPlanSummary, planFiles
 } from './plan';
 import { FailureMarker, addUsage, classifyFailure, maxRepairs, trimProblem, withRepair } from './repair';
 import { Policy, Decision, evaluatePolicy, loadPolicy } from './policy-engine';
@@ -98,7 +99,12 @@ export class FactoryOrchestrator {
   /** Notes about shortened inputs, added to the workflow state after the stage that used them. */
   private contextNotes: string[] = [];
 
-  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>) {
+  /** The notice board, for the run in progress. Null when the board is off. */
+  private notice: NoticeHook | null = null;
+  private noticeFor: (workflowId: string) => NoticeHook | null;
+
+  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>, noticeFor?: (workflowId: string) => NoticeHook | null) {
+    this.noticeFor = noticeFor ?? (id => noticeHookFor(id, process.env, m => this.logger.warn(m)));
     this.invokeAgent = invokeAgent;
     this.verbose = verbose;
     try {
@@ -473,7 +479,7 @@ export class FactoryOrchestrator {
     const exchange = newExchange(PLAN_PHASE, {
       intent: PLAN_INTENT,
       question: 'Approve this implementation plan, or say what should change? Answer "approve" to start the build.',
-      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state)),
+      context: renderPlanSummary(plan.plan, 6000, state.mission, this.conceptIds(state), this.notice ? this.notice.conflicts(planFiles(plan.plan)) : undefined),
       urgency: 'medium',
       format: 'free_text'
     }, state.humanRequests);
@@ -731,7 +737,14 @@ export class FactoryOrchestrator {
     resumeFrom?: WorkflowState,
     options: { until?: AgentName } = {}
   ): Promise<WorkflowState> {
-    const state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    let state: WorkflowState;
+    try {
+      state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    } finally {
+      // The run is over for now, whatever ended it: a run that waits for a person is not working
+      this.notice?.end();
+      this.notice = null;
+    }
     try {
       saveHandoff(state);
     } catch (error) {
@@ -822,6 +835,9 @@ export class FactoryOrchestrator {
     }
 
     // Execute stages in order; stages already satisfied (resume) are not run again, but the checks after a stage still apply
+    this.notice = this.noticeFor(state.id);
+    this.notice?.start({ ...(state.issueNumber !== undefined ? { task: state.issueNumber } : {}), phase: STAGES[0].id });
+
     for (const stage of STAGES) {
       if (stage.id === 'alignment' && !this.alignmentEnabled(state)) {
         if (!state.notes.some(n => n.includes('Alignment stage skipped'))) state = addNote(state, 'Alignment stage skipped: the architect designs from the requirements and the analysis alone');
@@ -839,6 +855,7 @@ export class FactoryOrchestrator {
           return state;
         }
 
+        this.notice?.phase({ phase: stage.id });
         state = stage.mode === 'parallel'
           ? await this.executeParallelPhases(
               state,
@@ -888,6 +905,12 @@ export class FactoryOrchestrator {
         state = this.askForPlanApproval(state);
         saveWorkflowState(state);
         return state;
+      }
+
+      // The plan is through (approved, or approval is off): its files are what this run now says it will change
+      if ((stage.agents as string[]).includes(PLAN_PHASE) && this.notice) {
+        const plan = parsePlan(this.getLatestArtifactByPhase(state, PLAN_PHASE)?.implementation_plan, this.planOptions(state));
+        if (plan.ok) this.notice.claim(planFiles(plan.plan));
       }
 
       if (options.until && (stage.agents as string[]).includes(options.until)) {
@@ -1146,6 +1169,10 @@ export class FactoryOrchestrator {
     const concept = this.getLatestArtifactByPhase(state, CONCEPT_PHASE)?.design_concept;
     const designConcept = concept ? { designConcept: concept } : {};
 
+    // ... and the architect is told what the other runs are doing, so it does not plan into their files
+    const others = agent === 'software-architect' ? this.notice?.others() ?? [] : [];
+    const noticeBoard = others.length ? { noticeBoard: others } : {};
+
     switch (agent) {
       case 'alignment':
         return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...mission, ...language, ...domain };
@@ -1154,7 +1181,7 @@ export class FactoryOrchestrator {
       case 'analyzer':
         return { brief: state.issueBrief, productManagerOutput: pm, ...stack, ...mission, ...language };
       case 'software-architect':
-        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...stack, ...mission, ...language, ...domain };
+        return { brief: state.issueBrief, productManagerOutput: pm, analyzerOutput: analyzer, ...designConcept, ...noticeBoard, ...stack, ...mission, ...language, ...domain };
       case 'backend-engineer':
         return { architectOutput: architect, analyzerOutput: analyzer, productManagerOutput: pm, ...stack, ...language, ...domain };
       case 'infrastructure-engineer':
