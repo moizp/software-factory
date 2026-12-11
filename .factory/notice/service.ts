@@ -1,0 +1,171 @@
+import { GitFacts, NoticeEntry, NoticeLane, NoticeMessage, NoticeState, RUN_ID, STALE_AFTER_MINUTES, Flag, conflictsFor, entryProblem, minutesSince, parseEntry, parseMessage, reconcile, renderBoard, renderEntry, renderMessage, trustedAuthor } from './board';
+
+/**
+ * What an agent does with the notice board: join (and keep updating its row), leave, say something to another run,
+ * read what was said to it, and sweep. The GitHub calls are behind `BoardApi` so all of this is tested without a network.
+ */
+
+export interface BoardComment { id: number; body: string; author: string }
+
+export interface BoardApi {
+  /** The board issue: found by its label, or created (and locked to collaborators) the first time. */
+  boardIssue(): { number: number; author: string };
+  listComments(issue: number): BoardComment[];
+  postComment(issue: number, body: string): number;
+  editComment(id: number, body: string): void;
+  deleteComment(id: number): void;
+  setBody(issue: number, body: string): void;
+  /** Permission of a GitHub login on this repository: admin, maintain, write, triage, read or none. */
+  permission(login: string): string;
+  /** Undefined when GitHub could not say (a rate limit, a network error): that is no evidence either way. */
+  branchFact(branch: string): GitFacts['branch'] | undefined;
+  prFact(pr: number | undefined, branch: string | undefined): GitFacts['pr'] | undefined;
+}
+
+export interface Board {
+  issue: number;
+  entries: Array<{ entry: NoticeEntry; commentId: number }>;
+  messages: Array<{ message: NoticeMessage; commentId: number }>;
+  /** Comments that looked like board comments but were written by someone who is not believed. */
+  ignored: number;
+}
+
+/** The board as it stands: every believed entry and message. A comment from anyone else is ignored, whatever its marker says. */
+export function readBoard(api: BoardApi): Board {
+  const { number: issue, author: boardAuthor } = api.boardIssue();
+  const known = new Map<string, boolean>();
+  const trusted = (login: string): boolean => {
+    if (!known.has(login)) known.set(login, trustedAuthor(login, boardAuthor, l => api.permission(l)));
+    return known.get(login)!;
+  };
+  const board: Board = { issue, entries: [], messages: [], ignored: 0 };
+  for (const c of api.listComments(issue)) {
+    const entry = parseEntry(c.body);
+    const message = entry ? null : parseMessage(c.body);
+    if (!entry && !message) continue;
+    if (!trusted(c.author)) { board.ignored++; continue; }
+    if (entry) board.entries.push({ entry, commentId: c.id });
+    else if (message) board.messages.push({ message, commentId: c.id });
+  }
+  return board;
+}
+
+export interface JoinFields {
+  lane?: NoticeLane;
+  state?: NoticeState;
+  task?: number;
+  branch?: string;
+  pr?: number;
+  phase?: string;
+  waitingOn?: string;
+  touches?: string[];
+  summary?: string;
+}
+
+export interface JoinResult {
+  commentId: number;
+  entry: NoticeEntry;
+  created: boolean;
+  /** Other runs on the same files or the same task, for the agent to read before it goes on. */
+  conflicts: Array<{ run: string; paths: string[] }>;
+  sameTask: string[];
+  /** What the tidy-up before a new row removed. Absent for an update, and when the tidy-up could not run. */
+  swept?: SweepReport;
+}
+
+/**
+ * Puts the run on the board, or updates its row: what is given changes, what is not stays as it was, and the beat is now.
+ * Updating is a heartbeat. `waitingOn: ''` clears what the run was waiting on.
+ *
+ * A new row starts with a sweep, so the heads-up below is about runs that are really there, not ghosts of runs that died.
+ * A heartbeat does not sweep (every agent would then look up every row every few minutes). A sweep that cannot run, for
+ * any reason, does not stop the join.
+ */
+export function join(api: BoardApi, run: string, fields: JoinFields, now: Date): JoinResult {
+  if (!RUN_ID.test(run)) throw new Error(`"${run}" is not a run id`);
+  let board = readBoard(api);
+  let swept: SweepReport | undefined;
+  if (!board.entries.some(e => e.entry.run === run)) {
+    try { swept = sweep(api, now); board = readBoard(api); } catch { /* the join goes on without the tidy-up */ }
+  }
+  const mine = board.entries.filter(e => e.entry.run === run);
+  const previous = mine.length ? mine[mine.length - 1] : null;
+  const base: NoticeEntry = previous?.entry ?? { run, lane: 'local', state: 'working', touches: [], summary: '', beat: now };
+  const entry: NoticeEntry = {
+    ...base, run, beat: now,
+    ...(fields.lane ? { lane: fields.lane } : {}), ...(fields.state ? { state: fields.state } : {}),
+    ...(fields.task !== undefined ? { task: fields.task } : {}), ...(fields.branch !== undefined ? { branch: fields.branch || undefined } : {}),
+    ...(fields.pr !== undefined ? { pr: fields.pr } : {}), ...(fields.phase !== undefined ? { phase: fields.phase || undefined } : {}),
+    ...(fields.waitingOn !== undefined ? { waitingOn: fields.waitingOn || undefined } : {}),
+    ...(fields.touches ? { touches: fields.touches } : {}), ...(fields.summary !== undefined ? { summary: fields.summary } : {})
+  };
+  const problem = entryProblem(entry);
+  if (problem) throw new Error(problem);
+  const body = renderEntry(entry);
+  let commentId: number;
+  if (previous) { commentId = previous.commentId; api.editComment(commentId, body); }
+  else commentId = api.postComment(board.issue, body);
+  // a second row for the same run (a retried post) is removed, so the run has one
+  for (const extra of mine.slice(0, -1)) api.deleteComment(extra.commentId);
+  const others = board.entries.filter(e => e.entry.run !== run).map(e => e.entry);
+  return {
+    commentId, entry, created: !previous,
+    conflicts: conflictsFor(run, entry.touches, others),
+    sameTask: entry.task === undefined ? [] : others.filter(o => o.task === entry.task).map(o => o.run),
+    ...(swept ? { swept } : {})
+  };
+}
+
+/** Takes the run off the board (every row it has). Returns how many were removed. */
+export function leave(api: BoardApi, run: string): number {
+  const board = readBoard(api);
+  const mine = board.entries.filter(e => e.entry.run === run);
+  for (const m of mine) api.deleteComment(m.commentId);
+  return mine.length;
+}
+
+/** Posts a message to a run that is on the board. A message to a run that is not there would never be read, so it is refused. */
+export function say(api: BoardApi, from: string, to: string, text: string, now: Date): number {
+  const message: NoticeMessage = { to, from, at: now, text };
+  const body = renderMessage(message);
+  const board = readBoard(api);
+  if (!board.entries.some(e => e.entry.run === to)) throw new Error(`nobody with run id ${to} is on the board`);
+  return api.postComment(board.issue, body);
+}
+
+/** What was said to this run, oldest first. With `ack` the messages are deleted once read: they are done. */
+export function inbox(api: BoardApi, run: string, ack: boolean): NoticeMessage[] {
+  const board = readBoard(api);
+  const mine = board.messages.filter(m => m.message.to === run).sort((a, b) => a.message.at.getTime() - b.message.at.getTime());
+  if (ack) for (const m of mine) api.deleteComment(m.commentId);
+  return mine.map(m => m.message);
+}
+
+export interface SweepReport { removed: Array<{ run: string; reason: string }>; flags: Flag[]; messagesRemoved: number; live: number; ignored: number }
+
+/**
+ * Checks every row against its branch and pull request, removes what git says is over, deletes messages that are old or
+ * addressed to a run that is gone, and rewrites the issue body as a snapshot. Git wins; a fact GitHub could not give is
+ * no evidence, so nothing is removed on a failed lookup alone.
+ */
+export function sweep(api: BoardApi, now: Date, staleAfter: number = STALE_AFTER_MINUTES, messageMaxHours = 24): SweepReport {
+  const board = readBoard(api);
+  const facts: Record<string, GitFacts> = {};
+  for (const { entry } of board.entries) {
+    const f: GitFacts = {};
+    if (entry.branch) { const b = api.branchFact(entry.branch); if (b) f.branch = b; }
+    if (entry.pr !== undefined || entry.branch) { const p = api.prFact(entry.pr, entry.branch); if (p) f.pr = p; }
+    facts[entry.run] = f;
+  }
+  const result = reconcile(board.entries.map(e => e.entry), facts, now, staleAfter);
+  const removedRuns = new Set(result.remove.map(r => r.run));
+  for (const e of board.entries) if (removedRuns.has(e.entry.run)) api.deleteComment(e.commentId);
+  const liveRuns = new Set(result.live.map(e => e.run));
+  let messagesRemoved = 0;
+  for (const m of board.messages) {
+    const old = minutesSince(m.message.at, now) > messageMaxHours * 60;
+    if (old || !liveRuns.has(m.message.to)) { api.deleteComment(m.commentId); messagesRemoved++; }
+  }
+  api.setBody(board.issue, renderBoard(result.live, result.flags, now));
+  return { removed: result.remove, flags: result.flags, messagesRemoved, live: result.live.length, ignored: board.ignored };
+}

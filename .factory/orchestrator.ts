@@ -23,6 +23,7 @@ import { loadUiRules, uiRulesForAgents } from './uirules';
 import { saveHandoff } from './handoff';
 import { contextBudget } from './prompts';
 import { HumanRequest, answersFor, newExchange, parseRequest, pendingExchange, questionLimit, questionsAsked } from './human';
+import { NoticeHook, noticeHookFor } from './notice/hook';
 import { wikiDraftsDir } from './paths';
 import { renderAlignmentDrafts, writeDrafts } from './wiki-drafts';
 import { CONCEPT_INTENT, CONCEPT_PHASE, conceptReview, consumeConceptChanges, parseConcept, renderConceptSummary } from './concept';
@@ -98,7 +99,12 @@ export class FactoryOrchestrator {
   /** Notes about shortened inputs, added to the workflow state after the stage that used them. */
   private contextNotes: string[] = [];
 
-  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>) {
+  /** The notice board, for the run in progress. Null when the board is off. */
+  private notice: NoticeHook | null = null;
+  private noticeFor: (workflowId: string) => NoticeHook | null;
+
+  constructor(invokeAgent: AgentInvoker, verbose: boolean = false, githubToken?: string, retryConfig?: Partial<RetryConfig>, noticeFor?: (workflowId: string) => NoticeHook | null) {
+    this.noticeFor = noticeFor ?? (id => noticeHookFor(id, process.env, m => this.logger.warn(m)));
     this.invokeAgent = invokeAgent;
     this.verbose = verbose;
     try {
@@ -731,7 +737,14 @@ export class FactoryOrchestrator {
     resumeFrom?: WorkflowState,
     options: { until?: AgentName } = {}
   ): Promise<WorkflowState> {
-    const state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    let state: WorkflowState;
+    try {
+      state = await this.runWorkflow(issueBrief, issueNumber, config, resumeFrom, options);
+    } finally {
+      // The run is over for now, whatever ended it: a run that waits for a person is not working
+      this.notice?.end();
+      this.notice = null;
+    }
     try {
       saveHandoff(state);
     } catch (error) {
@@ -822,6 +835,9 @@ export class FactoryOrchestrator {
     }
 
     // Execute stages in order; stages already satisfied (resume) are not run again, but the checks after a stage still apply
+    this.notice = this.noticeFor(state.id);
+    this.notice?.start({ ...(state.issueNumber !== undefined ? { task: state.issueNumber } : {}), phase: STAGES[0].id });
+
     for (const stage of STAGES) {
       if (stage.id === 'alignment' && !this.alignmentEnabled(state)) {
         if (!state.notes.some(n => n.includes('Alignment stage skipped'))) state = addNote(state, 'Alignment stage skipped: the architect designs from the requirements and the analysis alone');
@@ -839,6 +855,7 @@ export class FactoryOrchestrator {
           return state;
         }
 
+        this.notice?.phase({ phase: stage.id });
         state = stage.mode === 'parallel'
           ? await this.executeParallelPhases(
               state,
